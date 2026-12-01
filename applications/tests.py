@@ -324,7 +324,7 @@ class ApplicationPageTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Acme')
-        self.assertContains(response, 'deadline-expired')
+        self.assertContains(response, 'class="is-deadline-passed"')
         self.assertContains(response, '2000-01-01')
         self.assertContains(response, f'/applications/{application_id}/edit/')
         get_collection.return_value.find.assert_called_once_with({'owner_id': owner_key_for(self.user)})
@@ -1124,7 +1124,7 @@ class DeadlinePassedTests(TestCase):
         self.assertFalse(applications['Future Co']['deadline_expired'])
         self.assertFalse(applications['Rejected Co']['deadline_expired'])
         self.assertContains(response, 'class="is-deadline-passed"', count=1)
-        self.assertContains(response, 'Deadline passed', count=1)
+        self.assertContains(response, '<span class="deadline-label">Deadline passed</span>', count=1)  # Shown only for Passed Co.
 
     @patch('applications.views.django_timezone.localdate', return_value=date(2026, 11, 30))
     @patch('applications.views.get_application_collection')
@@ -1326,3 +1326,53 @@ class AutofillCompanyWebsiteTests(TestCase):
         )
         self.assertNotIn('company_website', autofill.verified_ai_fields(text, {**base, 'company_website': 'dhl.de'}))
         self.assertNotIn('company_website', autofill.verified_ai_fields(text, {**base, 'company_website': 'jobstreet.com'}))
+
+
+class SortFilterAndTimeZoneTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    def test_app_uses_malaysia_time_by_default(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.TIME_ZONE, 'Asia/Kuala_Lumpur')
+
+    @patch('applications.context_processors.timezone.localdate', return_value=date(2026, 12, 1))
+    @patch('applications.views.get_application_collection')
+    def test_pages_tell_the_browser_todays_date(self, get_collection, _localdate):
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('kanban-board'))
+
+        self.assertContains(response, '<body data-today="2026-12-01">')
+
+    @patch('applications.views.get_application_collection')
+    def test_board_and_list_offer_deadline_filters_and_sorting(self, get_collection):
+        get_collection.return_value.count_documents.return_value = 0
+        get_collection.return_value.find.return_value.sort.return_value = []
+
+        for name in ('kanban-board', 'application-list-page'):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, '<option value="deadline-passed">Deadline passed</option>')
+                self.assertContains(response, '<option value="deadline-soon">Deadline within 7 days</option>')
+                self.assertContains(response, '<option value="deadline-asc">Deadline, soonest first</option>')
+                self.assertContains(response, 'applications/application-filters.js')
+
+    @patch('applications.views.get_application_collection')
+    def test_list_rows_carry_dates_for_sorting(self, get_collection):
+        get_collection.return_value.count_documents.return_value = 0
+        get_collection.return_value.find.return_value.sort.return_value = [{
+            '_id': ObjectId(), 'owner_id': owner_key_for(self.user), 'company': 'Acme', 'role': 'Engineer',
+            'date_applied': '2026-11-20', 'deadline_date': '2026-12-05', 'status': 'Applied',
+        }, {
+            '_id': ObjectId(), 'owner_id': owner_key_for(self.user), 'company': 'Globex', 'role': 'Analyst',
+            'date_applied': '2026-11-21', 'deadline_date': None, 'status': 'Applied',
+        }]
+
+        response = self.client.get(reverse('application-list-page'))
+
+        self.assertContains(response, 'data-applied="2026-11-20"')
+        self.assertContains(response, 'data-deadline="2026-12-05"')
+        self.assertContains(response, 'data-deadline=""')

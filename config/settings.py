@@ -82,6 +82,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'accounts.context_processors.demo',
+                'applications.context_processors.today',
             ],
         },
     },
@@ -125,7 +126,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+# Deadlines and "today" follow this time zone. Stored timestamps stay in UTC.
+TIME_ZONE = os.environ.get('DJANGO_TIME_ZONE', 'Asia/Kuala_Lumpur')
 
 USE_I18N = True
 

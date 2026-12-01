@@ -24,11 +24,7 @@
     </nav>
     <span class="application-total">{{ total_applications }} application{{ total_applications|pluralize }}</span>
     <span class="toolbar-spacer"></span>
-    <input class="form-control form-control-sm search-control" type="search" placeholder="⌕  Search applications…" aria-label="Search applications" data-application-search>
-    <select class="form-select form-select-sm filter-control" aria-label="Filter by status" data-status-filter>
-        <option value="">All applications</option>
-        {% for status in statuses %}<option value="{{ status }}">{{ status }}</option>{% endfor %}
-    </select>
+    {% include "applications/_toolbar_controls.html" %}
 </div>
 
 <div id="board-message" class="alert d-none" role="status" aria-live="polite"></div>

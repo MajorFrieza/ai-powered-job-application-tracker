@@ -11,6 +11,7 @@ A portfolio project for organizing a job search. Create an account, keep job app
 - Track applications in Applied, Interview, Offer, and Rejected statuses.
 - Record application deadlines. When a deadline has passed, the application's card, list row, and overview row are tinted and labelled "Deadline passed" (not for rejected applications).
 - Move cards between statuses on the kanban board without reloading.
+- Search, filter, and sort in both the list and the board: filter by status, deadline passed, or deadline within 7 days, and sort by date applied or by deadline (soonest first). The chosen sort order is remembered.
 - Autofill a new application from a job link, or from pasted job text when a site cannot be read. Details come from the job data the page publishes when available; otherwise the AI model locates them and every value is checked against the page text before it is used. The description is copied from the posting, never written by the model, and nothing is saved until the user reviews the form.
 - Record location and job type for each application.
 - Show the company's logo on its card from an optional company website (such as `dhl.com`). The server finds the icon the company's own site publishes, falling back to DuckDuckGo's and Google's icon services, and keeps the company's initial when no real logo exists. Only websites saved on the user's own applications are looked up, results are cached for a week, and SVG images are never served.
@@ -89,6 +90,8 @@ python -c "from django.core.management.utils import get_random_secret_key; print
 Put the generated value in `DJANGO_SECRET_KEY` in `.env`. Configure `MONGODB_URI` with the URI from your Atlas cluster's **Connect → Drivers** screen and set `MONGODB_DATABASE=job_tracker`. The URI must use a MongoDB **database user** created for the cluster, not your Atlas website login. Make sure your development IP is allowed in Atlas Network Access. URL-encode special characters in the database user's password if needed.
 
 `GEMINI_API_KEY` is only needed for live job-description analysis. Create a key in Google AI Studio and put it in the private `.env` file. You can leave its placeholder while setting up the tracker; AI analysis will not work until you add a valid key. The key is used only on the server and must never be placed in browser JavaScript. Review the current [Gemini API pricing and free-tier details](https://ai.google.dev/gemini-api/docs/pricing); availability, limits, and data terms vary by model and account.
+Dates such as "today" and passed deadlines follow `DJANGO_TIME_ZONE` (`Asia/Kuala_Lumpur` by default; any name from the IANA time zone list works). Stored timestamps stay in UTC.
+
 Set `GEMINI_MODEL=gemini-3.8-flash` in `.env` to use the current model available to new Gemini API users.
 
 #### When the AI model is busy

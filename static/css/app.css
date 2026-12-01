@@ -170,13 +170,17 @@ h1, h2, h3, .navbar-brand {
 .application-table tr.is-deadline-passed > td:first-child { box-shadow: inset 4px 0 0 var(--deadline-red); }
 .latest-row.is-deadline-passed { margin: 0 -.6rem; padding-right: .6rem; padding-left: .6rem; border-left: 4px solid var(--deadline-red); background: var(--deadline-red-tint); }
 .deadline-label { display: block; font-size: .75rem; }
+.deadline-label[hidden] { display: none; }
+.deadline-cell { color: #68746c; }
+.application-table tr.is-deadline-passed .deadline-cell { color: var(--deadline-red-text); font-weight: 600; }
+.sort-control { max-width: 200px; }
 .application-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: .7rem; padding-top: .5rem; border-top: 1px solid #e8ece9; color: #68746c; font-size: .78rem; }
 .application-card-footer a { color: #76837b; text-decoration: none; }
 .application-card-footer a:hover { color: var(--folio-green); }
 .column-add { display: flex; align-items: center; gap: .35rem; width: 100%; margin-top: .55rem; padding: .25rem .1rem; border: 0; background: transparent; color: #68746c; font-size: .85rem; text-align: left; }
 .column-add:hover { color: var(--folio-green); }
 
-.application-table-wrap { overflow-x: auto; border: 1px solid var(--folio-line); border-radius: .45rem; background: #fff; }
+.application-table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--folio-line); border-radius: .45rem; background: #fff; }
 .application-table { min-width: 760px; margin: 0; }
 .application-table thead th { padding: .8rem; border-bottom: 1px solid var(--folio-line); background: #f5f7f5; color: #68746c; font-size: .82rem; font-weight: 600; }
 .application-table tbody td { padding: .62rem .8rem; border-color: #edf0ee; vertical-align: middle; }
@@ -268,6 +272,7 @@ h1, h2, h3, .navbar-brand {
     .toolbar-spacer { flex-basis: 100%; }
     .search-control { max-width: none; flex: 1; }
     .filter-control { max-width: 145px; }
+    .sort-control { max-width: 165px; }
     .progress-row { grid-template-columns: 85px minmax(50px, 1fr) 22px; gap: .5rem; }
     .latest-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
     .latest-company { grid-column: 1 / -1; }

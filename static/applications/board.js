@@ -4,8 +4,8 @@
     if (!board || !message) return;
 
     const columns = Array.from(board.querySelectorAll('.board-column'));
-    const searchInput = document.querySelector('[data-application-search]');
-    const statusFilter = document.querySelector('[data-status-filter]');
+    // Filtering, sorting, and the deadline highlight live in application-filters.js.
+    const refreshView = () => window.folioFilters?.apply();
 
     const getCsrfToken = () => {
         const cookie = document.cookie.split('; ').find((item) => item.startsWith('csrftoken='));
@@ -28,15 +28,6 @@
         }
     };
 
-    const applyFilters = () => {
-        const query = searchInput?.value.trim().toLowerCase() || '';
-        const selectedStatus = statusFilter?.value || '';
-        for (const card of board.querySelectorAll('.application-card')) {
-            card.hidden = !(card.dataset.search.includes(query)
-                && (!selectedStatus || card.dataset.status === selectedStatus));
-        }
-    };
-
     const createCard = (application) => {
         const card = document.createElement('article');
         card.className = 'card application-card';
@@ -44,14 +35,8 @@
         card.dataset.applicationId = application.id;
         card.dataset.status = application.status;
         card.dataset.search = `${application.company} ${application.role} ${application.location || ''} ${application.notes || ''}`.toLowerCase();
-        const todayString = new Date().toISOString().slice(0, 10);
-        // A passed deadline no longer matters once the application has been rejected.
-        const deadlineExpired = Boolean(
-            application.deadline_date
-            && application.deadline_date < todayString
-            && application.status !== 'Rejected',
-        );
-        if (deadlineExpired) card.classList.add('is-deadline-passed');
+        card.dataset.applied = application.date_applied || '';
+        card.dataset.deadline = application.deadline_date || '';
 
         const body = document.createElement('div');
         body.className = 'card-body';
@@ -130,10 +115,9 @@
         tags.append(dateTag);
         if (application.deadline_date) {
             const deadlineTag = document.createElement('span');
-            deadlineTag.className = `application-tag${deadlineExpired ? ' deadline-expired' : ''}`;
-            deadlineTag.textContent = deadlineExpired
-                ? `Deadline passed · ${application.deadline_date}`
-                : `Deadline ${application.deadline_date}`;
+            deadlineTag.className = 'application-tag';
+            deadlineTag.dataset.deadlineTag = '';
+            deadlineTag.textContent = `Deadline ${application.deadline_date}`;
             tags.append(deadlineTag);
         }
         body.append(companyRow, role);
@@ -188,7 +172,7 @@
                 }
             }
             updateCounts();
-            applyFilters();
+            refreshView();
             message.className = 'alert d-none';
         } catch (error) {
             showMessage(`${error.message} Check your MongoDB connection and try again.`);
@@ -235,7 +219,7 @@
                     previousCards.append(empty);
                 }
                 updateCounts();
-                applyFilters();
+                refreshView();
                 message.className = 'alert d-none';
             } catch (error) {
                 showMessage(`${error.message} The card was left in its previous column.`);
@@ -243,8 +227,6 @@
         });
     }
 
-    searchInput?.addEventListener('input', applyFilters);
-    statusFilter?.addEventListener('change', applyFilters);
     board.addEventListener('click', (event) => {
         const button = event.target.closest('[data-add-status]');
         if (!button) return;

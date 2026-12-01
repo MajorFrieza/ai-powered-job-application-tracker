@@ -29,10 +29,8 @@
                 row.dataset.status = result.status;
                 select.dataset.status = result.status;
                 updateSummary(previousStatus, result.status);
-                const search = document.querySelector('[data-application-search]');
-                const statusFilter = document.querySelector('[data-status-filter]');
-                if (statusFilter?.value && statusFilter.value !== result.status) row.hidden = true;
-                if (search?.value && !(row.dataset.search || '').includes(search.value.trim().toLowerCase())) row.hidden = true;
+                // Re-check filters and the deadline highlight (it is not shown for rejected applications).
+                window.folioFilters?.apply();
             } catch (error) {
                 select.value = previousStatus;
                 window.alert(error.message);

@@ -43,7 +43,7 @@ SAMPLE_APPLICATIONS = [
         'job_type': 'Internship',
         'status': 'Applied',
         'applied_days_ago': 5,
-        'deadline_in_days': 9,
+        'deadline_in_days': 5,
         'notes': '',
         'job_description': (
             'Kestrel Health builds appointment software for small clinics. Our 6-month interns work on real '

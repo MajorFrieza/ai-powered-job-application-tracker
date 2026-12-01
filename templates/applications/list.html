@@ -24,11 +24,7 @@
     </nav>
     <span class="application-total">{{ total_applications }} application{{ total_applications|pluralize }}</span>
     <span class="toolbar-spacer"></span>
-    <input class="form-control form-control-sm search-control" type="search" placeholder="⌕  Search applications…" aria-label="Search applications" data-application-search>
-    <select class="form-select form-select-sm filter-control" aria-label="Filter by status" data-status-filter>
-        <option value="">All applications</option>
-        {% for status in statuses %}<option value="{{ status }}">{{ status }}</option>{% endfor %}
-    </select>
+    {% include "applications/_toolbar_controls.html" %}
 </div>
 
 {% if applications %}
@@ -43,6 +39,8 @@
                         data-application-row
                         {% if application.deadline_expired %}class="is-deadline-passed"{% endif %}
                         data-status="{{ application.status }}"
+                        data-applied="{{ application.date_applied }}"
+                        data-deadline="{{ application.deadline_date|default:'' }}"
                         data-search="{{ application.company|lower }} {{ application.role|lower }} {{ application.location|lower }} {{ application.notes|lower }}"
                     >
                         <td>
@@ -55,9 +53,9 @@
                             {% if application.job_link %}<a href="{{ application.job_link }}" target="_blank" rel="noopener noreferrer">View posting ↗</a>{% else %}<span class="text-secondary">—</span>{% endif %}
                         </td>
                         <td class="text-secondary small">{{ application.date_applied }}</td>
-                        <td class="small {% if application.deadline_expired %}deadline-expired{% else %}text-secondary{% endif %}">
+                        <td class="small deadline-cell">
                             {% if application.deadline_date %}
-                                {{ application.deadline_date }}{% if application.deadline_expired %}<span class="deadline-label">Deadline passed</span>{% endif %}
+                                {{ application.deadline_date }}<span class="deadline-label"{% if not application.deadline_expired %} hidden{% endif %}>Deadline passed</span>
                             {% else %}
                                 <span class="text-secondary">—</span>
                             {% endif %}
