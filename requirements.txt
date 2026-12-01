@@ -9,6 +9,8 @@ httpx>=0.27,<1
 tzdata>=2024.1
 # Optional Postgres for user accounts (DATABASE_URL).
 dj-database-url>=2.1,<4
+# Reading text from uploaded PDF CVs.
+pypdf>=5,<7
 psycopg[binary]>=3.2,<4
 certifi>=2024.2.2
 gunicorn>=23,<24

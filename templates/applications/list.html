@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static assets %}
 
 {% block title %}Applications · Folio{% endblock %}
 
@@ -91,6 +91,6 @@
 {% endif %}
 
 {% include "applications/_add_modal.html" %}
-<script src="{% static 'applications/application-filters.js' %}" defer></script>
-<script src="{% static 'applications/status-select.js' %}" defer></script>
+<script src="{% asset 'applications/application-filters.js' %}" defer></script>
+<script src="{% asset 'applications/status-select.js' %}" defer></script>
 {% endblock %}

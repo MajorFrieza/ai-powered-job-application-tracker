@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static assets %}
 
 {% block title %}{% if user.is_authenticated %}Dashboard{% else %}Job Tracker{% endif %}{% endblock %}
 
@@ -92,7 +92,7 @@
     </section>
     {% endif %}
     {% include "applications/_add_modal.html" %}
-    <script src="{% static 'applications/dashboard.js' %}" defer></script>
+    <script src="{% asset 'applications/dashboard.js' %}" defer></script>
 {% else %}
     <div class="landing-hero">
         <p class="eyebrow">✦ Your next chapter starts here</p>
@@ -110,5 +110,5 @@
         {% endif %}
     </div>
 {% endif %}
-<script src="{% static 'applications/application-filters.js' %}" defer></script>
+<script src="{% asset 'applications/application-filters.js' %}" defer></script>
 {% endblock %}

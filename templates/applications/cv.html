@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load assets %}
 
 {% block title %}Your CV · Folio{% endblock %}
 
@@ -7,7 +8,7 @@
     <div>
         <p class="eyebrow">✦ Your story</p>
         <h1>Your CV.</h1>
-        <p class="page-subtitle">Paste it once, then compare it with any job description.</p>
+        <p class="page-subtitle">Upload or paste it once, then compare it with any job description.</p>
     </div>
 </header>
 
@@ -18,11 +19,23 @@
             <p class="cv-note">This demo account uses a fictional sample CV, so it cannot be changed. Create your own account to use your CV.</p>
             <pre class="cv-preview">{{ cv_text }}</pre>
         {% else %}
+            {% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+            <form class="cv-upload" method="post" enctype="multipart/form-data" data-cv-upload>
+                {% csrf_token %}
+                <input type="hidden" name="action" value="upload">
+                <label class="cv-dropzone" for="cv-file" data-cv-dropzone>
+                    <strong>Drop your CV here</strong>
+                    <span>or <span class="cv-dropzone-link">choose a file</span></span>
+                    <span class="cv-dropzone-hint">PDF or Word (.docx), up to 2 MB. Only the text is kept; the file itself is not stored.</span>
+                </label>
+                <input class="visually-hidden" id="cv-file" type="file" name="cv_file" accept=".pdf,.docx" data-cv-file>
+                <noscript><button class="btn btn-sm btn-outline-brand mt-2" type="submit">Read file</button></noscript>
+            </form>
+            <p class="cv-or">or paste the text</p>
             <form method="post">
                 {% csrf_token %}
                 <label class="visually-hidden" for="cv-text">CV text</label>
                 <textarea class="form-control cv-textarea" id="cv-text" name="cv_text" rows="18" maxlength="{{ max_characters }}" placeholder="Paste the text of your CV: experience, education, skills, and projects.">{{ cv_text }}</textarea>
-                {% if error %}<div class="text-danger small mt-2" role="alert">{{ error }}</div>{% endif %}
                 <div class="d-flex flex-wrap gap-2 mt-3">
                     <button class="btn btn-brand" type="submit" name="action" value="save">{% if cv %}Save changes{% else %}Save CV{% endif %}</button>
                     {% if cv %}
@@ -46,4 +59,5 @@
         <p>For each requirement the AI says you meet, it must quote the line of your CV that shows it. The app checks every quote against your CV and drops any it cannot find, so it never credits you with experience you have not written down.</p>
     </aside>
 </div>
+<script src="{% asset 'applications/cv-upload.js' %}" defer></script>
 {% endblock %}

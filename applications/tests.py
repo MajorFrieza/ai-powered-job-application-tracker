@@ -1,5 +1,6 @@
 import csv
 import io
+import zipfile
 import json
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
@@ -1023,7 +1024,7 @@ def _gemini_error(code):
 
 @override_settings(
     GEMINI_API_KEY='test-key', GEMINI_MODEL='main-model', GEMINI_FALLBACK_MODEL='lite-model',
-    AI_FALLBACK_BASE_URL='', AI_FALLBACK_API_KEY='', AI_FALLBACK_MODEL='', AI_TIMEOUT_SECONDS=15,
+    AI_TIMEOUT_SECONDS=15,
 )
 class AiProviderChainTests(TestCase):
     @patch('applications.ai_service.genai.Client')
@@ -1042,45 +1043,6 @@ class AiProviderChainTests(TestCase):
 
         with self.assertRaisesMessage(AnalysisProviderError, 'busy right now'):
             analyze_job_description('Python backend engineer')
-
-    @override_settings(
-        AI_FALLBACK_BASE_URL='https://api.example.com/openai/v1/',
-        AI_FALLBACK_API_KEY='fallback-key',
-        AI_FALLBACK_MODEL='open-model',
-    )
-    @patch('applications.ai_service.httpx.post')
-    @patch('applications.ai_service.genai.Client')
-    def test_openai_compatible_provider_is_tried_last(self, gemini_client, post):
-        gemini_client.return_value.models.generate_content.side_effect = [_gemini_error(503), _gemini_error(503)]
-        post.return_value = SimpleNamespace(
-            status_code=200,
-            json=lambda: {'choices': [{'message': {'content': f'```json\n{GOOD_ANALYSIS_JSON}\n```'}}]},
-        )
-
-        result = analyze_job_description('Python backend engineer building APIs for payments')
-
-        self.assertEqual(result['model'], 'open-model')
-        self.assertEqual(post.call_args.args[0], 'https://api.example.com/openai/v1/chat/completions')
-        self.assertEqual(post.call_args.kwargs['headers'], {'Authorization': 'Bearer fallback-key'})
-        self.assertEqual(post.call_args.kwargs['json']['model'], 'open-model')
-        self.assertEqual(post.call_args.kwargs['timeout'], 15)
-        self.assertIn('JSON Schema', post.call_args.kwargs['json']['messages'][0]['content'])
-
-    @override_settings(
-        GEMINI_API_KEY='',
-        AI_FALLBACK_BASE_URL='https://api.example.com/v1',
-        AI_FALLBACK_API_KEY='fallback-key',
-        AI_FALLBACK_MODEL='open-model',
-    )
-    @patch('applications.ai_service.httpx.post')
-    def test_fallback_provider_works_without_gemini_key(self, post):
-        post.return_value = SimpleNamespace(
-            status_code=200, json=lambda: {'choices': [{'message': {'content': GOOD_ANALYSIS_JSON}}]},
-        )
-
-        result = analyze_job_description('Python backend engineer building APIs for payments')
-
-        self.assertEqual(result['model'], 'open-model')
 
     @override_settings(GEMINI_API_KEY='')
     def test_no_provider_configured_is_a_configuration_error(self):
@@ -1820,3 +1782,186 @@ class MatchCvServiceTests(TestCase):
         self.assertEqual(result['matched'], [{'requirement': 'SQL', 'evidence': 'SQL'}])
         self.assertEqual(result['missing'], ['Power BI'])
         self.assertEqual(result['model'], 'test-model')
+
+
+class VersionedAssetTests(TestCase):
+    def test_scripts_and_styles_carry_a_version(self):
+        from django.template import Context, Template
+
+        html = Template("{% load assets %}{% asset 'applications/board.js' %}|{% asset 'css/app.css' %}").render(Context())
+
+        board, css = html.split('|')
+        self.assertRegex(board, r'^/static/applications/board\.js\?v=\d+$')
+        self.assertRegex(css, r'^/static/css/app\.css\?v=\d+$')
+
+    @patch('applications.views.get_application_collection')
+    def test_board_page_uses_versioned_scripts(self, get_collection):
+        user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(user)
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('kanban-board'))
+
+        self.assertRegex(response.content.decode(), r'applications/application-filters\.js\?v=\d+')
+        self.assertNotContains(response, 'app.css?v=13')
+
+
+def _make_pdf(text_lines):
+    """A small, valid one-page PDF containing the given lines of text."""
+    stream = 'BT /F1 12 Tf 72 720 Td 14 TL ' + ' '.join(
+        f"({line.replace('(', '').replace(')', '')}) Tj T*" for line in text_lines
+    ) + ' ET'
+    objects = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R '
+        '/Resources << /Font << /F1 5 0 R >> >> >>',
+        f'<< /Length {len(stream)} >>\nstream\n{stream}\nendstream',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ]
+    output = '%PDF-1.4\n'
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(output))
+        output += f'{number} 0 obj\n{body}\nendobj\n'
+    xref_at = len(output)
+    output += f'xref\n0 {len(objects) + 1}\n0000000000 65535 f \n'
+    output += ''.join(f'{offset:010d} 00000 n \n' for offset in offsets)
+    output += f'trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n'
+    return output.encode('latin-1')
+
+
+def _make_docx(paragraphs, document_xml=None):
+    """A minimal .docx (a zip with word/document.xml) containing the given paragraphs."""
+    from xml.sax.saxutils import escape
+
+    namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    if document_xml is None:
+        body = ''.join(
+            '<w:p>' + ''.join(
+                '<w:r><w:tab/></w:r>' if part == '\t' else f'<w:r><w:t>{escape(part)}</w:t></w:r>' for part in paragraph
+            ) + '</w:p>'
+            for paragraph in paragraphs
+        )
+        document_xml = f'<w:document xmlns:w="{namespace}"><w:body>{body}</w:body></w:document>'
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('[Content_Types].xml', '<Types/>')
+        archive.writestr('word/document.xml', document_xml)
+    return buffer.getvalue()
+
+
+class CvFileReadingTests(TestCase):
+    def upload(self, name, data):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return SimpleUploadedFile(name, data)
+
+    def test_reads_text_from_a_pdf(self):
+        from .cv_files import extract_cv_text
+
+        text = extract_cv_text(self.upload('cv.pdf', _make_pdf(['Aisyah Kamal', 'Skills: SQL, Python'])))
+
+        self.assertIn('Aisyah Kamal', text)
+        self.assertIn('Skills: SQL, Python', text)
+
+    def test_reads_text_from_a_word_file(self):
+        from .cv_files import extract_cv_text
+
+        text = extract_cv_text(self.upload('cv.docx', _make_docx([
+            ['Aisyah ', 'Kamal'], [], [], [], ['Skills', '\t', 'SQL & Python'],
+        ])))
+
+        self.assertEqual(text, 'Aisyah Kamal\n\nSkills SQL & Python')
+
+    def test_checks_the_content_not_the_file_name(self):
+        from .cv_files import CvFileError, extract_cv_text
+
+        with self.assertRaisesMessage(CvFileError, 'Upload a PDF or Word (.docx) file'):
+            extract_cv_text(self.upload('cv.pdf', b'Just some text pretending to be a PDF'))
+
+    def test_rejects_files_over_2_mb(self):
+        from .cv_files import CvFileError, extract_cv_text
+
+        with self.assertRaisesMessage(CvFileError, 'larger than 2 MB'):
+            extract_cv_text(self.upload('cv.pdf', b'%PDF' + b'0' * (2 * 1024 * 1024)))
+
+    def test_pdf_without_text_suggests_pasting(self):
+        from pypdf import PdfWriter
+
+        from .cv_files import CvFileError, extract_cv_text
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        buffer = io.BytesIO()
+        writer.write(buffer)
+
+        with self.assertRaisesMessage(CvFileError, 'It may be a scanned image'):
+            extract_cv_text(self.upload('scan.pdf', buffer.getvalue()))
+
+    def test_password_protected_pdf_is_explained(self):
+        from pypdf import PdfReader, PdfWriter
+
+        from .cv_files import CvFileError, extract_cv_text
+
+        writer = PdfWriter(clone_from=PdfReader(io.BytesIO(_make_pdf(['Secret CV']))))
+        writer.encrypt('password')
+        buffer = io.BytesIO()
+        writer.write(buffer)
+
+        with self.assertRaisesMessage(CvFileError, 'password-protected'):
+            extract_cv_text(self.upload('locked.pdf', buffer.getvalue()))
+
+    def test_word_file_that_expands_hugely_is_refused(self):
+        from .cv_files import CvFileError, extract_cv_text
+
+        huge = _make_docx([], document_xml='<w:document>' + ' ' * (11 * 1024 * 1024) + '</w:document>')
+        self.assertLess(len(huge), 2 * 1024 * 1024)  # Small to upload...
+
+        with self.assertRaisesMessage(CvFileError, 'too large to read'):  # ...but refused before expanding.
+            extract_cv_text(self.upload('bomb.docx', huge))
+
+
+class CvUploadPageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    def upload(self, data, name='cv.pdf'):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return self.client.post(reverse('cv-page'), {'action': 'upload', 'cv_file': SimpleUploadedFile(name, data)})
+
+    @patch('applications.views.save_cv')
+    @patch('applications.views.get_cv', return_value=None)
+    def test_upload_fills_the_text_box_without_saving(self, _get_cv, save_cv):
+        response = self.upload(_make_pdf(['Aisyah Kamal', 'Skills: SQL']))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Check it below')
+        self.assertContains(response, 'Aisyah Kamal')
+        self.assertIn('Skills: SQL', response.context['cv_text'])
+        save_cv.assert_not_called()
+
+    @patch('applications.views.get_cv', return_value={'cv_text': 'Saved CV text'})
+    def test_unreadable_upload_keeps_the_saved_cv_and_explains(self, _get_cv):
+        response = self.upload(b'not a cv file', name='cv.png')
+
+        self.assertContains(response, 'Upload a PDF or Word (.docx) file')
+        self.assertEqual(response.context['cv_text'], 'Saved CV text')
+
+    @patch('applications.views.get_cv', return_value=None)
+    def test_page_offers_drag_and_drop(self, _get_cv):
+        response = self.client.get(reverse('cv-page'))
+
+        self.assertContains(response, 'Drop your CV here')
+        self.assertContains(response, 'enctype="multipart/form-data"')
+        self.assertContains(response, 'the file itself is not stored')
+
+    @override_settings(DEMO_MODE=True, DEMO_USERNAME='applicant')
+    @patch('applications.views.extract_cv_text')
+    @patch('applications.views.get_cv', return_value={'cv_text': 'Sample CV'})
+    def test_demo_account_cannot_upload(self, _get_cv, extract):
+        self.upload(_make_pdf(['Someone real']))
+
+        extract.assert_not_called()

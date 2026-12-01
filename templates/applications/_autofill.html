@@ -1,4 +1,4 @@
-{% load static %}
+{% load static assets %}
 <div class="autofill" data-autofill data-endpoint="{% url 'application-autofill' %}">
     <label class="form-label" for="autofill-link">Autofill from a job link <span class="autofill-optional">optional</span></label>
     <div class="autofill-row">
@@ -13,4 +13,4 @@
     </div>
     <p class="autofill-status" role="status" aria-live="polite" data-autofill-status></p>
 </div>
-<script src="{% static 'applications/autofill.js' %}" defer></script>
+<script src="{% asset 'applications/autofill.js' %}" defer></script>

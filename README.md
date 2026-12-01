@@ -18,6 +18,7 @@ A portfolio project for organizing a job search. Create an account, keep job app
 - Show the company's logo on its card from an optional company website (such as `dhl.com`). The server finds the icon the company's own site publishes, falling back to DuckDuckGo's and Google's icon services, and keeps the company's initial when no real logo exists. Only websites saved on the user's own applications are looked up, results are cached for a week, and SVG images are never served.
 - Analyze a job description for a short summary, required skills, skills to highlight, and things to note. The summary is limited to about a quarter of the description's length, and each saved analysis records the model that produced it and when.
 - View an overview with counts by status and progress numbers: response rate, share that reached interview, average days to first reply, and applications in the last 30 days.
+- Add a CV by dragging in a PDF or Word file (its text is read for the user to check; the file is not stored) or by pasting the text.
 - Compare a saved CV with any job description: a short fit summary, the requirements the CV shows (each backed by a quote from the CV, checked by the server), and the requirements it does not show.
 - Export all applications as a CSV file.
 - Try the app without signing up: an optional shared demo account with fictional sample data, reset on every start.
@@ -103,19 +104,12 @@ Set `GEMINI_MODEL=gemini-3.8-flash` in `.env` to use the current model available
 
 #### When the AI model is busy
 
-Popular models are sometimes overloaded. Each AI request has a time limit (`AI_TIMEOUT_SECONDS`, 15 by default) and is tried once per provider, in this order:
+Popular models are sometimes overloaded. Each AI request has a time limit (`AI_TIMEOUT_SECONDS`, 15 by default) and tries two Gemini models on the same API key, once each:
 
 1. `GEMINI_MODEL`, the main model.
-2. `GEMINI_FALLBACK_MODEL`, a lighter Gemini model on the same key (`gemini-3.5-flash-lite` by default). Set it empty to turn it off.
-3. An optional provider that uses the OpenAI chat completions format, such as Groq. It is used only when all three `AI_FALLBACK_*` settings are filled in. For Groq, create an API key in the Groq console, then set:
+2. `GEMINI_FALLBACK_MODEL`, a lighter model (`gemini-3.5-flash-lite` by default), used when the main model is busy or fails. Set it empty to turn it off.
 
-   ```
-   AI_FALLBACK_BASE_URL=https://api.groq.com/openai/v1
-   AI_FALLBACK_API_KEY=your-groq-api-key
-   AI_FALLBACK_MODEL=a-model-id-listed-in-the-groq-console
-   ```
-
-   Check the provider's current free-tier limits and data terms before using it. Every saved analysis records which model produced it, and autofilled values are checked against the posting whichever provider is used.
+Every saved analysis records which model produced it.
 
 After changing `requirements.txt`, update the packages in your virtual environment:
 
@@ -206,7 +200,6 @@ All application API endpoints require the user to be authenticated.
    - `DJANGO_ALLOWED_HOSTS` to the Render hostname, such as `your-service.onrender.com`.
    - `DJANGO_CSRF_TRUSTED_ORIGINS` to the full HTTPS origin, such as `https://your-service.onrender.com`.
    - `MONGODB_URI` and `GEMINI_API_KEY` to their private values.
-   - Optionally, the `AI_FALLBACK_*` settings for a second AI provider.
 4. In MongoDB Atlas, allow connections from Render. Render's free tier has no fixed outgoing IP address, so this usually means adding `0.0.0.0/0` under **Network Access**; the database user's password is then the only protection, so keep it long and private.
 5. Deploy and check the Render logs and the service URL. On every start, `seed_demo` recreates the demo account (`DJANGO_DEMO_MODE` is on in `render.yaml`).
 

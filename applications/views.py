@@ -22,6 +22,7 @@ from accounts.models import owner_key_for
 from .ai_service import AnalysisProviderError, analyze_job_description, match_cv
 from .autofill import AutofillError, autofill_from_text, autofill_from_url
 from .cv import MAX_CV_CHARACTERS, delete_cv, fingerprint, get_cv, save_cv, verified_match
+from .cv_files import CvFileError, extract_cv_text
 from .domains import InvalidDomain, normalize_domain
 from .export import applications_csv
 from .logos import find_logo
@@ -536,28 +537,43 @@ def _is_demo_user(user):
 
 @login_required
 def cv_page(request):
-    """View, replace, or delete the user's CV."""
+    """View, replace, or delete the user's CV. An uploaded file only fills in the text to check."""
     owner_id = owner_key_for(request.user)
     read_only = _is_demo_user(request.user)
     error = ''
+    draft = None  # Text to show instead of the saved CV: an upload to review, or a rejected save.
     if request.method == 'POST':
         if read_only:
             messages.info(request, 'The demo account uses a fixed sample CV, so it cannot be changed.')
             return redirect('cv-page')
+        action = request.POST.get('action')
         try:
-            if request.POST.get('action') == 'delete':
+            if action == 'delete':
                 delete_cv(owner_id)
                 messages.success(request, 'Your CV and every comparison made from it were deleted.')
                 return redirect('cv-page')
-            cv_text = request.POST.get('cv_text', '').strip()
-            if not cv_text:
-                error = 'Paste your CV text before saving.'
-            elif len(cv_text) > MAX_CV_CHARACTERS:
-                error = f'Your CV is too long. Keep it under {MAX_CV_CHARACTERS:,} characters.'
+            if action == 'upload':
+                uploaded = request.FILES.get('cv_file')
+                if uploaded is None:
+                    error = 'Choose a PDF or Word file first.'
+                else:
+                    try:
+                        draft = extract_cv_text(uploaded)
+                        messages.info(request, 'Text read from your file. Check it below and fix anything that looks wrong, then click Save CV.')
+                    except CvFileError as file_error:
+                        error = str(file_error)
             else:
-                save_cv(owner_id, cv_text)
-                messages.success(request, 'Your CV was saved. Open an application to compare it.')
-                return redirect('cv-page')
+                cv_text = request.POST.get('cv_text', '').strip()
+                if not cv_text:
+                    error = 'Paste your CV text before saving.'
+                elif len(cv_text) > MAX_CV_CHARACTERS:
+                    error = f'Your CV is too long. Keep it under {MAX_CV_CHARACTERS:,} characters.'
+                else:
+                    save_cv(owner_id, cv_text)
+                    messages.success(request, 'Your CV was saved. Open an application to compare it.')
+                    return redirect('cv-page')
+                if error:
+                    draft = request.POST.get('cv_text', '')
         except DATABASE_ERRORS as database_error:
             return _database_error_page(request, database_error)
     try:
@@ -566,7 +582,7 @@ def cv_page(request):
         return _database_error_page(request, database_error)
     return render(request, 'applications/cv.html', {
         'cv': cv,
-        'cv_text': request.POST.get('cv_text', '') if error else (cv or {}).get('cv_text', ''),
+        'cv_text': draft if draft is not None else (cv or {}).get('cv_text', ''),
         'error': error,
         'read_only': read_only,
         'max_characters': MAX_CV_CHARACTERS,

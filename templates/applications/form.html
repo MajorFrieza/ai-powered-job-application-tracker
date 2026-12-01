@@ -70,11 +70,11 @@
                     {% endif %}
                 </div>
             </section>
-            {% load static %}
+            {% load static assets %}
             <hr class="my-4">
             {% include "applications/_cv_match.html" %}
-            <script src="{% static 'applications/analyze.js' %}" defer></script>
-            <script src="{% static 'applications/cv-match.js' %}" defer></script>
+            <script src="{% asset 'applications/analyze.js' %}" defer></script>
+            <script src="{% asset 'applications/cv-match.js' %}" defer></script>
         {% endif %}
     </div>
 </div>

@@ -102,74 +102,29 @@ def _call_gemini(model, prompt, system_instruction, response_schema, temperature
     return _parse_json_object(response.text)
 
 
-def _call_openai_compatible(prompt, system_instruction, response_schema, temperature):
-    """Call a provider that uses the OpenAI chat completions format (Groq, OpenRouter, and others)."""
-    url = settings.AI_FALLBACK_BASE_URL.rstrip('/') + '/chat/completions'
-    instruction = (
-        f'{system_instruction}\n\nRespond with only a JSON object, with no other text, '
-        f'that matches this JSON Schema:\n{json.dumps(response_schema)}'
-    )
-    try:
-        response = httpx.post(
-            url,
-            headers={'Authorization': f'Bearer {settings.AI_FALLBACK_API_KEY}'},
-            json={
-                'model': settings.AI_FALLBACK_MODEL,
-                'messages': [
-                    {'role': 'system', 'content': instruction},
-                    {'role': 'user', 'content': prompt},
-                ],
-                'temperature': temperature,
-                'response_format': {'type': 'json_object'},
-            },
-            timeout=settings.AI_TIMEOUT_SECONDS,
-        )
-    except (httpx.TimeoutException, httpx.TransportError) as error:
-        raise _ProviderBusy(BUSY_MESSAGE) from error
-    if response.status_code in (429, 500, 502, 503, 504):
-        raise _ProviderBusy(BUSY_MESSAGE)
-    if response.status_code != 200:
-        logger.error('Fallback AI provider returned HTTP %s.', response.status_code)
-        raise AnalysisProviderError('The AI service could not complete the request.')
-    try:
-        content = response.json()['choices'][0]['message']['content']
-    except (ValueError, KeyError, IndexError, TypeError) as error:
-        raise AnalysisProviderError('The AI service returned an unexpected response format.') from error
-    return _parse_json_object(content)
-
-
-def _providers():
-    """The configured providers, in the order they are tried, as (label, call) pairs."""
-    providers = []
-    if settings.GEMINI_API_KEY:
-        models = [settings.GEMINI_MODEL]
-        if settings.GEMINI_FALLBACK_MODEL and settings.GEMINI_FALLBACK_MODEL != settings.GEMINI_MODEL:
-            models.append(settings.GEMINI_FALLBACK_MODEL)
-        for model in models:
-            providers.append((model, lambda *args, model=model: _call_gemini(model, *args)))
-    if settings.AI_FALLBACK_BASE_URL and settings.AI_FALLBACK_API_KEY and settings.AI_FALLBACK_MODEL:
-        providers.append((settings.AI_FALLBACK_MODEL, _call_openai_compatible))
-    return providers
+def _models():
+    """Gemini models to try, in order: the main model, then the lighter fallback model."""
+    models = [settings.GEMINI_MODEL]
+    if settings.GEMINI_FALLBACK_MODEL and settings.GEMINI_FALLBACK_MODEL != settings.GEMINI_MODEL:
+        models.append(settings.GEMINI_FALLBACK_MODEL)
+    return models
 
 
 def _generate_json(prompt, system_instruction, response_schema, temperature):
-    """Make one structured AI request and return (parsed JSON object, model name).
+    """Make one structured Gemini request and return (parsed JSON object, model name).
 
-    Providers are tried in order: the main Gemini model, the fallback Gemini model, then
-    the optional OpenAI-compatible provider. The next one is tried when a provider fails.
+    The main model is tried first. If it fails, often because it is busy, the lighter
+    fallback model is tried once.
     """
-    providers = _providers()
-    if not providers:
-        raise ImproperlyConfigured(
-            'Set GEMINI_API_KEY (or the AI_FALLBACK_* settings) in your .env file to use AI features.'
-        )
+    if not settings.GEMINI_API_KEY:
+        raise ImproperlyConfigured('Set GEMINI_API_KEY in your .env file to use AI features.')
 
     last_error = None
-    for label, call in providers:
+    for model in _models():
         try:
-            return call(prompt, system_instruction, response_schema, temperature), label
+            return _call_gemini(model, prompt, system_instruction, response_schema, temperature), model
         except AnalysisProviderError as error:
-            logger.warning('AI provider %s failed (%s); trying the next one if configured.', label, error)
+            logger.warning('Gemini model %s failed (%s); trying the fallback model if there is one.', model, error)
             last_error = error
     raise last_error
 

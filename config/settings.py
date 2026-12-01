@@ -185,9 +185,5 @@ GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.8-flash')
 # Tried when the main model is overloaded or fails. Set it empty to turn it off.
 GEMINI_FALLBACK_MODEL = os.environ.get('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash-lite')
-# Optional provider that uses the OpenAI chat completions format (for example Groq), tried last.
-AI_FALLBACK_BASE_URL = os.environ.get('AI_FALLBACK_BASE_URL', '')
-AI_FALLBACK_API_KEY = os.environ.get('AI_FALLBACK_API_KEY', '')
-AI_FALLBACK_MODEL = os.environ.get('AI_FALLBACK_MODEL', '')
 # Time limit for each AI request, in seconds.
 AI_TIMEOUT_SECONDS = int(os.environ.get('AI_TIMEOUT_SECONDS', '15'))
