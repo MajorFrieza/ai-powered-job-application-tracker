@@ -1,13 +1,19 @@
+import json
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from bson import ObjectId
 from django.contrib.auth.models import User
+from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .ai_service import AnalysisProviderError, analyze_job_description
+from accounts.models import owner_key_for
+
+from .ai_service import AnalysisProviderError, analyze_job_description, summary_word_limit
+from . import autofill, logos
+from .autofill import AutofillError
 
 
 class AiServiceTests(TestCase):
@@ -24,7 +30,12 @@ class AiServiceTests(TestCase):
         result = analyze_job_description('Python backend engineer')
 
         self.assertEqual(result['summary'], 'Build APIs.')
-        gemini_client.assert_called_once_with(api_key='test-key')
+        gemini_client.assert_called_once()
+        self.assertEqual(gemini_client.call_args.kwargs['api_key'], 'test-key')
+        http_options = gemini_client.call_args.kwargs['http_options']
+        self.assertEqual(http_options.timeout, 15000)
+        self.assertEqual(http_options.retry_options.attempts, 1)
+        self.assertEqual(result['model'], 'test-model')
         gemini_client.return_value.models.generate_content.assert_called_once()
         call = gemini_client.return_value.models.generate_content.call_args.kwargs
         self.assertEqual(call['model'], 'test-model')
@@ -56,7 +67,7 @@ class ApplicationApiTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), [])
-        get_collection.return_value.find.assert_called_once_with({'owner_id': str(self.user.pk)})
+        get_collection.return_value.find.assert_called_once_with({'owner_id': owner_key_for(self.user)})
 
     @patch('applications.views.get_application_collection')
     def test_create_saves_owner_and_returns_application(self, get_collection):
@@ -65,26 +76,51 @@ class ApplicationApiTests(TestCase):
 
         response = self.client.post(
             reverse('application-list'),
-            {'company': 'Example Co', 'role': 'Engineer', 'date_applied': '2026-10-16'},
+            {
+                'company': 'Example Co',
+                'role': 'Engineer',
+                'date_applied': '2026-10-16',
+                'deadline_date': '2026-10-31',
+            },
             content_type='application/json',
         )
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['id'], str(application_id))
         saved_document = get_collection.return_value.insert_one.call_args.args[0]
-        self.assertEqual(saved_document['owner_id'], str(self.user.pk))
+        self.assertEqual(saved_document['owner_id'], owner_key_for(self.user))
         self.assertEqual(saved_document['date_applied'], '2026-10-16')
+        self.assertEqual(saved_document['deadline_date'], '2026-10-31')
 
     @patch('applications.views.get_application_collection')
     def test_invalid_application_is_rejected(self, get_collection):
         response = self.client.post(
             reverse('application-list'),
-            {'company': '', 'role': 'Engineer', 'date_applied': 'not-a-date'},
+            {
+                'company': '',
+                'role': 'Engineer',
+                'date_applied': 'not-a-date',
+                'deadline_date': 'not-a-date',
+            },
             content_type='application/json',
         )
 
         self.assertEqual(response.status_code, 400)
         get_collection.assert_not_called()
+
+    @patch('applications.views.get_application_collection')
+    def test_create_api_accepts_application_without_deadline(self, get_collection):
+        get_collection.return_value.insert_one.return_value.inserted_id = ObjectId()
+
+        response = self.client.post(
+            reverse('application-list'),
+            {'company': 'Example Co', 'role': 'Engineer'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        saved_document = get_collection.return_value.insert_one.call_args.args[0]
+        self.assertIsNone(saved_document['deadline_date'])
 
     @patch('applications.views.get_application_collection')
     def test_cannot_retrieve_another_users_application(self, get_collection):
@@ -95,7 +131,7 @@ class ApplicationApiTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
         get_collection.return_value.find_one.assert_called_once_with(
-            {'_id': application_id, 'owner_id': str(self.user.pk)}
+            {'_id': application_id, 'owner_id': owner_key_for(self.user)}
         )
 
     @patch('applications.views.get_application_collection')
@@ -103,7 +139,7 @@ class ApplicationApiTests(TestCase):
         application_id = ObjectId()
         document = {
             '_id': application_id,
-            'owner_id': str(self.user.pk),
+            'owner_id': owner_key_for(self.user),
             'company': 'Old Co',
             'role': 'Engineer',
             'job_link': '',
@@ -134,7 +170,7 @@ class ApplicationApiTests(TestCase):
 
         self.assertEqual(response.status_code, 204)
         get_collection.return_value.delete_one.assert_called_once_with(
-            {'_id': application_id, 'owner_id': str(self.user.pk)}
+            {'_id': application_id, 'owner_id': owner_key_for(self.user)}
         )
 
     def test_api_requires_login(self):
@@ -149,7 +185,7 @@ class ApplicationApiTests(TestCase):
         application_id = ObjectId()
         get_collection.return_value.find_one.return_value = {
             '_id': application_id,
-            'owner_id': str(self.user.pk),
+            'owner_id': owner_key_for(self.user),
             'company': 'Acme',
             'role': 'Engineer',
             'job_link': '',
@@ -171,7 +207,7 @@ class ApplicationApiTests(TestCase):
         get_collection.return_value.update_one.assert_called_once()
         self.assertEqual(
             get_collection.return_value.update_one.call_args.args[0],
-            {'_id': application_id, 'owner_id': str(self.user.pk)},
+            {'_id': application_id, 'owner_id': owner_key_for(self.user)},
         )
 
     @patch('applications.views.analyze_job_description')
@@ -184,7 +220,7 @@ class ApplicationApiTests(TestCase):
         application_id = ObjectId()
         get_collection.return_value.find_one.return_value = {
             '_id': application_id,
-            'owner_id': str(self.user.pk),
+            'owner_id': owner_key_for(self.user),
             'job_description': '',
         }
         analyze_job_description.return_value = {
@@ -206,7 +242,7 @@ class ApplicationApiTests(TestCase):
         )
         get_collection.return_value.update_one.assert_called_once()
         update_filter, update_command = get_collection.return_value.update_one.call_args.args
-        self.assertEqual(update_filter, {'_id': application_id, 'owner_id': str(self.user.pk)})
+        self.assertEqual(update_filter, {'_id': application_id, 'owner_id': owner_key_for(self.user)})
         self.assertEqual(
             update_command['$set']['job_description'],
             'We need a Python engineer with Django experience.',
@@ -277,6 +313,7 @@ class ApplicationPageTests(TestCase):
                 'company': 'Acme',
                 'role': 'Engineer',
                 'date_applied': '2026-10-16',
+                'deadline_date': '2000-01-01',
                 'status': 'Applied',
                 'job_link': '',
                 'notes': '',
@@ -287,8 +324,10 @@ class ApplicationPageTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Acme')
+        self.assertContains(response, 'deadline-expired')
+        self.assertContains(response, '2000-01-01')
         self.assertContains(response, f'/applications/{application_id}/edit/')
-        get_collection.return_value.find.assert_called_once_with({'owner_id': str(self.user.pk)})
+        get_collection.return_value.find.assert_called_once_with({'owner_id': owner_key_for(self.user)})
 
     @patch('applications.views.get_application_collection')
     def test_create_page_validates_and_saves_owned_application(self, get_collection):
@@ -298,13 +337,14 @@ class ApplicationPageTests(TestCase):
                 'company': 'Acme',
                 'role': 'Engineer',
                 'date_applied': '2026-10-16',
+                'deadline_date': '2026-10-31',
                 'status': 'Applied',
             },
         )
 
         self.assertRedirects(response, reverse('application-list-page'))
         saved_document = get_collection.return_value.insert_one.call_args.args[0]
-        self.assertEqual(saved_document['owner_id'], str(self.user.pk))
+        self.assertEqual(saved_document['owner_id'], owner_key_for(self.user))
         self.assertEqual(saved_document['date_applied'], '2026-10-16')
 
     @patch('applications.views.get_application_collection')
@@ -327,7 +367,13 @@ class ApplicationPageTests(TestCase):
     def test_create_page_renders_validation_errors(self, get_collection):
         response = self.client.post(
             reverse('application-create-page'),
-            {'company': '', 'role': '', 'date_applied': 'bad-date', 'status': 'Unknown'},
+            {
+                'company': '',
+                'role': '',
+                'date_applied': 'bad-date',
+                'deadline_date': 'bad-deadline',
+                'status': 'Unknown',
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -339,7 +385,7 @@ class ApplicationPageTests(TestCase):
         application_id = ObjectId()
         get_collection.return_value.find_one.return_value = {
             '_id': application_id,
-            'owner_id': str(self.user.pk),
+            'owner_id': owner_key_for(self.user),
             'company': 'Old Co',
             'role': 'Engineer',
             'date_applied': '2026-10-16',
@@ -362,7 +408,7 @@ class ApplicationPageTests(TestCase):
         get_collection.return_value.update_one.assert_called_once()
         self.assertEqual(
             get_collection.return_value.update_one.call_args.args[0],
-            {'_id': application_id, 'owner_id': str(self.user.pk)},
+            {'_id': application_id, 'owner_id': owner_key_for(self.user)},
         )
 
     @patch('applications.views.get_application_collection')
@@ -374,7 +420,7 @@ class ApplicationPageTests(TestCase):
 
         self.assertRedirects(response, reverse('application-list-page'))
         get_collection.return_value.delete_one.assert_called_once_with(
-            {'_id': application_id, 'owner_id': str(self.user.pk)}
+            {'_id': application_id, 'owner_id': owner_key_for(self.user)}
         )
 
     def test_application_pages_require_login(self):
@@ -398,6 +444,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, 'applications/board.js')
         self.assertContains(response, 'Your next chapter.')
         self.assertContains(response, 'add-application-modal')
+        self.assertContains(response, 'id="id_deadline_date"')
         self.assertContains(response, 'data-status-filter')
 
     @patch('applications.views.get_application_collection')
@@ -425,10 +472,12 @@ class ApplicationPageTests(TestCase):
         self.assertEqual(response.context['status_counts'], counts)
         self.assertEqual(response.context['total_applications'], 4)
         self.assertContains(response, 'applications total')
+        self.assertContains(response, 'data-width="50"')
+        self.assertContains(response, 'applications/dashboard.js')
         self.assertEqual(get_collection.return_value.count_documents.call_count, 4)
         self.assertEqual(
             get_collection.return_value.count_documents.call_args_list[0].args[0],
-            {'owner_id': str(self.user.pk), 'status': 'Applied'},
+            {'owner_id': owner_key_for(self.user), 'status': 'Applied'},
         )
 
     def test_anonymous_homepage_shows_landing_page_without_database(self):
@@ -445,7 +494,7 @@ class ApplicationPageTests(TestCase):
         application_id = ObjectId()
         get_collection.return_value.find_one.return_value = {
             '_id': application_id,
-            'owner_id': str(self.user.pk),
+            'owner_id': owner_key_for(self.user),
             'company': 'Acme',
             'role': 'Engineer',
             'date_applied': '2026-10-16',
@@ -465,3 +514,815 @@ class ApplicationPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Build APIs.')
         self.assertContains(response, 'Analyze with AI')
+
+
+class SummaryLengthTests(TestCase):
+    def test_word_limit_scales_with_description_length(self):
+        self.assertEqual(summary_word_limit(' '.join(['word'] * 200)), 50)
+        self.assertEqual(summary_word_limit(' '.join(['word'] * 2000)), 80)
+        self.assertEqual(summary_word_limit(' '.join(['word'] * 30)), 15)
+
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model')
+    @patch('applications.ai_service.genai.Client')
+    def test_prompt_states_limit_and_long_summary_is_cut_to_it(self, gemini_client):
+        description = ' '.join(['word'] * 120)
+        long_summary = 'First sentence is short. ' + ' '.join(['filler'] * 100) + '.'
+        gemini_client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=json.dumps({
+                'summary': long_summary,
+                'required_skills': ['Python'],
+                'skills_to_highlight': ['Django'],
+                'things_to_note': ['Salary not stated'],
+            })
+        )
+
+        result = analyze_job_description(description)
+
+        limit = summary_word_limit(description)
+        config = gemini_client.return_value.models.generate_content.call_args.kwargs['config']
+        self.assertIn(f'at most {limit} words', config.system_instruction)
+        self.assertEqual(result['summary'], 'First sentence is short.')
+        self.assertLess(len(result['summary'].split()), len(description.split()))
+        self.assertEqual(result['things_to_note'], ['Salary not stated'])
+
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model')
+    @patch('applications.ai_service.genai.Client')
+    def test_missing_things_to_note_defaults_to_empty_list(self, gemini_client):
+        gemini_client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=json.dumps({'summary': 'Build APIs.', 'required_skills': [], 'skills_to_highlight': []})
+        )
+
+        result = analyze_job_description('Python backend engineer building APIs for a payments team')
+
+        self.assertEqual(result['things_to_note'], [])
+
+
+class AnalysisAttributionPageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @override_settings(GEMINI_MODEL='test-model')
+    @patch('applications.views.analyze_job_description')
+    @patch('applications.views.get_application_collection')
+    def test_saved_analysis_records_model_and_time(self, get_collection, analyze):
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id, 'owner_id': owner_key_for(self.user), 'job_description': '',
+        }
+        analyze.return_value = {
+            'summary': 'Backend role.',
+            'required_skills': ['Python'],
+            'skills_to_highlight': ['APIs'],
+            'things_to_note': ['Salary not stated'],
+        }
+
+        response = self.client.post(
+            reverse('application-analyze', args=[application_id]),
+            {'job_description': 'Python backend role.'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        saved = get_collection.return_value.update_one.call_args.args[1]['$set']['ai_analysis']
+        self.assertEqual(saved['model'], 'test-model')
+        self.assertIsInstance(saved['analyzed_at'], datetime)
+        self.assertEqual(response.json()['ai_analysis']['model'], 'test-model')
+
+    @patch('applications.views.get_application_collection')
+    def test_edit_page_attributes_saved_analysis(self, get_collection):
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id,
+            'owner_id': owner_key_for(self.user),
+            'company': 'Acme',
+            'role': 'Engineer',
+            'date_applied': '2026-10-16',
+            'status': 'Applied',
+            'job_description': 'A description',
+            'ai_analysis': {
+                'summary': 'Build APIs.',
+                'required_skills': ['Python'],
+                'skills_to_highlight': ['Django'],
+                'things_to_note': ['On-call rotation'],
+                'model': 'test-model',
+                'analyzed_at': datetime(2026, 11, 30, 8, 0, tzinfo=timezone.utc),
+            },
+        }
+
+        response = self.client.get(reverse('application-edit-page', args=[application_id]))
+
+        self.assertContains(response, 'Things to note')
+        self.assertContains(response, 'On-call rotation')
+        self.assertContains(response, 'AI-generated by test-model on 30 Nov 2026')
+
+
+def _addrinfo(*addresses):
+    return [(None, None, None, '', (address, 443)) for address in addresses]
+
+
+class FakeResponse:
+    def __init__(self, status=200, headers=None, body=b''):
+        self.status = status
+        self.headers = headers or {}
+        self._body = body
+
+    def read(self, amount):
+        chunk, self._body = self._body[:amount], self._body[amount:]
+        return chunk
+
+    def release_conn(self):
+        pass
+
+
+class AutofillUrlSafetyTests(TestCase):
+    def assert_rejected(self, url):
+        with self.assertRaises(AutofillError) as raised:
+            autofill.fetch_page(url)
+        self.assertEqual(raised.exception.status_code, 400)
+
+    def test_rejects_non_web_schemes_ports_and_credentials(self):
+        self.assert_rejected('file:///etc/passwd')
+        self.assert_rejected('ftp://example.com/job')
+        self.assert_rejected('https://example.com:8443/job')
+        self.assert_rejected('https://user:secret@example.com/job')
+
+    def test_rejects_hosts_that_resolve_to_private_addresses(self):
+        for address in ('127.0.0.1', '10.0.0.5', '192.168.1.10', '169.254.169.254', '::1'):
+            with self.subTest(address=address), patch(
+                'applications.autofill.socket.getaddrinfo', return_value=_addrinfo(address)
+            ):
+                self.assert_rejected('https://jobs.example.com/posting')
+
+    def test_rejects_host_with_any_private_address(self):
+        with patch(
+            'applications.autofill.socket.getaddrinfo',
+            return_value=_addrinfo('93.184.215.14', '10.0.0.1'),
+        ):
+            self.assert_rejected('https://jobs.example.com/posting')
+
+    @patch('applications.autofill.urllib3.HTTPSConnectionPool')
+    @patch('applications.autofill.socket.getaddrinfo', return_value=_addrinfo('93.184.215.14'))
+    def test_connects_to_the_checked_address_with_original_host(self, _getaddrinfo, pool_class):
+        pool_class.return_value.urlopen.return_value = FakeResponse(
+            headers={'Content-Type': 'text/html; charset=utf-8'}, body=b'<p>Hello</p>',
+        )
+
+        page = autofill.fetch_page('https://jobs.example.com/posting?id=7')
+
+        self.assertEqual(page, '<p>Hello</p>')
+        self.assertEqual(pool_class.call_args.args[0], '93.184.215.14')
+        self.assertEqual(pool_class.call_args.kwargs['server_hostname'], 'jobs.example.com')
+        self.assertEqual(pool_class.call_args.kwargs['assert_hostname'], 'jobs.example.com')
+        method, path = pool_class.return_value.urlopen.call_args.args
+        self.assertEqual(path, '/posting?id=7')
+        self.assertEqual(pool_class.return_value.urlopen.call_args.kwargs['headers']['Host'], 'jobs.example.com')
+        self.assertFalse(pool_class.return_value.urlopen.call_args.kwargs['redirect'])
+
+    @patch('applications.autofill.urllib3.HTTPConnectionPool')
+    @patch('applications.autofill.urllib3.HTTPSConnectionPool')
+    def test_redirect_to_private_address_is_rejected(self, https_pool, http_pool):
+        https_pool.return_value.urlopen.return_value = FakeResponse(
+            status=302, headers={'Location': 'http://internal.example/admin'},
+        )
+
+        def resolve(host, *args, **kwargs):
+            return _addrinfo('10.1.2.3' if host == 'internal.example' else '93.184.215.14')
+
+        with patch('applications.autofill.socket.getaddrinfo', side_effect=resolve):
+            self.assert_rejected('https://jobs.example.com/posting')
+        http_pool.assert_not_called()
+
+    @patch('applications.autofill.urllib3.HTTPSConnectionPool')
+    @patch('applications.autofill.socket.getaddrinfo', return_value=_addrinfo('93.184.215.14'))
+    def test_blocked_site_suggests_pasting_text(self, _getaddrinfo, pool_class):
+        pool_class.return_value.urlopen.return_value = FakeResponse(status=999)
+
+        with self.assertRaises(AutofillError) as raised:
+            autofill.fetch_page('https://www.linkedin.com/jobs/view/1')
+
+        self.assertTrue(raised.exception.suggest_paste)
+        self.assertIn('does not allow automatic reading', str(raised.exception))
+
+    @patch('applications.autofill.urllib3.HTTPSConnectionPool')
+    @patch('applications.autofill.socket.getaddrinfo', return_value=_addrinfo('93.184.215.14'))
+    def test_non_html_response_is_rejected(self, _getaddrinfo, pool_class):
+        pool_class.return_value.urlopen.return_value = FakeResponse(
+            headers={'Content-Type': 'application/pdf'}, body=b'%PDF',
+        )
+
+        with self.assertRaises(AutofillError):
+            autofill.fetch_page('https://jobs.example.com/posting.pdf')
+
+    @patch('applications.autofill.urllib3.HTTPSConnectionPool')
+    @patch('applications.autofill.socket.getaddrinfo', return_value=_addrinfo('93.184.215.14'))
+    def test_response_size_is_limited(self, _getaddrinfo, pool_class):
+        pool_class.return_value.urlopen.return_value = FakeResponse(
+            headers={'Content-Type': 'text/html'}, body=b'a' * (autofill.MAX_RESPONSE_BYTES + 5000),
+        )
+
+        page = autofill.fetch_page('https://jobs.example.com/posting')
+
+        self.assertEqual(len(page), autofill.MAX_RESPONSE_BYTES)
+
+
+JOB_POSTING_PAGE = r'''
+<html><head><title>Backend Engineer</title>
+<script type="application/ld+json">{ not valid json </script>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+  {"@type": "Organization", "name": "Ignored"},
+  {"@type": "JobPosting",
+   "title": "Backend Engineer &amp; API Lead",
+   "hiringOrganization": {"@type": "Organization", "name": "Acme Sdn Bhd", "sameAs": ["https://www.linkedin.com/company/acme", "https://www.acme.example/about"]},
+   "jobLocation": {"@type": "Place", "address": {"addressLocality": "Kuching",
+       "addressRegion": "Sarawak", "addressCountry": {"name": "Malaysia"}}},
+   "employmentType": ["FULL_TIME"],
+   "validThrough": "2026-12-31T23:59:59+08:00",
+   "description": "<p>Build APIs.</p><ul><li>Python</li><li>Django</li></ul><script>alert(1)<\/script>"}
+]}
+</script></head><body><nav>Jobs Home</nav><p>Visible page text.</p></body></html>
+'''
+
+
+class StructuredDataTests(TestCase):
+    def test_reads_job_posting_from_graph(self):
+        _, blocks = autofill.read_page(JOB_POSTING_PAGE)
+
+        fields = autofill.fields_from_structured_data(blocks)
+
+        self.assertEqual(fields['company'], 'Acme Sdn Bhd')
+        self.assertEqual(fields['company_website'], 'acme.example')  # The LinkedIn page is skipped.
+        self.assertEqual(fields['role'], 'Backend Engineer & API Lead')
+        self.assertEqual(fields['location'], 'Kuching, Sarawak, Malaysia')
+        self.assertEqual(fields['job_type'], 'Full-time')
+        self.assertEqual(fields['deadline_date'], '2026-12-31')
+        self.assertEqual(fields['job_description'], 'Build APIs.\n- Python\n- Django')
+
+    def test_remote_posting_is_labelled_remote(self):
+        block = json.dumps({
+            '@type': 'JobPosting', 'title': 'Designer', 'hiringOrganization': 'Globex',
+            'jobLocationType': 'TELECOMMUTE',
+        })
+
+        fields = autofill.fields_from_structured_data([block])
+
+        self.assertEqual(fields['location'], 'Remote')
+
+    def test_posting_without_title_is_ignored(self):
+        block = json.dumps({'@type': 'JobPosting', 'hiringOrganization': 'Globex'})
+
+        self.assertIsNone(autofill.fields_from_structured_data([block]))
+
+    def test_page_text_skips_scripts_and_styles(self):
+        text, _ = autofill.read_page('<style>.x{}</style><p>Hello <b>there</b></p><script>var a;</script>')
+
+        self.assertEqual(text, 'Hello there')
+
+
+SOURCE_TEXT = (
+    'Careers home | Sign in\n'
+    'Junior Data Analyst\n'
+    'Globex Corporation\n'
+    'Kuala Lumpur, Malaysia · Full time\n'
+    'About the role\n'
+    'You will build dashboards and clean data for the sales team.\n'
+    'Requirements: SQL, Excel, and clear communication.\n'
+    'Applications close on 15 January 2027.\n'
+    'Similar jobs\n'
+    'Senior Data Analyst at Initech'
+)
+
+
+class VerifiedAiFieldsTests(TestCase):
+    today = date(2026, 11, 30)
+
+    def extracted(self, **overrides):
+        values = {
+            'company': 'Globex Corporation',
+            'role': 'Junior Data Analyst',
+            'location': 'Kuala Lumpur, Malaysia',
+            'job_type': 'Full-time',
+            'deadline_text': 'Applications close on 15 January 2027',
+            'deadline_date': '2027-01-15',
+            'description_first_words': 'About the role You will build dashboards',
+            'description_last_words': 'Applications close on 15 January 2027.',
+        }
+        values.update(overrides)
+        return values
+
+    def test_confirmed_values_are_kept_and_description_is_copied_verbatim(self):
+        fields = autofill.verified_ai_fields(SOURCE_TEXT, self.extracted(), today=self.today)
+
+        self.assertEqual(fields['company'], 'Globex Corporation')
+        self.assertEqual(fields['role'], 'Junior Data Analyst')
+        self.assertEqual(fields['location'], 'Kuala Lumpur, Malaysia')
+        self.assertEqual(fields['job_type'], 'Full-time')
+        self.assertEqual(fields['deadline_date'], '2027-01-15')
+        self.assertTrue(fields['job_description'].startswith('About the role\nYou will build'))
+        self.assertTrue(fields['job_description'].endswith('15 January 2027.'))
+        self.assertNotIn('Similar jobs', fields['job_description'])
+        self.assertIn(fields['job_description'], SOURCE_TEXT)
+
+    def test_values_not_in_the_text_are_dropped(self):
+        fields = autofill.verified_ai_fields(
+            SOURCE_TEXT,
+            self.extracted(company='Globex Inc', location='Singapore', job_type='Contract'),
+            today=self.today,
+        )
+
+        self.assertNotIn('company', fields)
+        self.assertNotIn('location', fields)
+        self.assertNotIn('job_type', fields)
+
+    def test_deadline_needs_its_words_in_the_text(self):
+        fields = autofill.verified_ai_fields(
+            SOURCE_TEXT,
+            self.extracted(deadline_text='Closing date: 20 January 2027', deadline_date='2027-01-20'),
+            today=self.today,
+        )
+
+        self.assertNotIn('deadline_date', fields)
+
+    def test_description_is_dropped_when_its_words_are_not_found(self):
+        fields = autofill.verified_ai_fields(
+            SOURCE_TEXT,
+            self.extracted(description_first_words='We are hiring a rockstar'),
+            today=self.today,
+        )
+
+        self.assertNotIn('job_description', fields)
+
+    def test_matching_ignores_case_spacing_and_typographic_quotes(self):
+        text = 'Role: Customer   Success Lead at O’Brien & Sons'
+        fields = autofill.verified_ai_fields(
+            text, self.extracted(company="o'brien & sons", role='Customer Success Lead'), today=self.today,
+        )
+
+        self.assertEqual(fields['company'], "o'brien & sons")
+        self.assertEqual(fields['role'], 'Customer Success Lead')
+
+
+class AutofillEntryPointTests(TestCase):
+    today = date(2026, 11, 30)
+
+    @patch('applications.autofill.extract_job_fields')
+    @patch('applications.autofill.fetch_page', return_value=JOB_POSTING_PAGE)
+    def test_structured_data_is_used_without_calling_ai(self, _fetch, extract):
+        result = autofill.autofill_from_url('https://jobs.example.com/1', today=self.today)
+
+        extract.assert_not_called()
+        self.assertEqual(result['source'], 'structured_data')
+        self.assertEqual(result['fields']['company'], 'Acme Sdn Bhd')
+        self.assertEqual(result['fields']['job_link'], 'https://jobs.example.com/1')
+        self.assertEqual(result['missing'], [])
+
+    @patch('applications.autofill.extract_job_fields')
+    @patch('applications.autofill.fetch_page')
+    def test_page_without_structured_data_uses_verified_ai(self, fetch, extract):
+        fetch.return_value = '<html><body>' + ''.join(
+            f'<p>{line}</p>' for line in SOURCE_TEXT.split('\n')
+        ) + '<p>' + 'More detail about the team. ' * 10 + '</p></body></html>'
+        extract.return_value = {
+            'company': 'Globex Corporation', 'role': 'Junior Data Analyst', 'location': 'Mars',
+            'job_type': '', 'deadline_text': '', 'deadline_date': '',
+            'description_first_words': '', 'description_last_words': '',
+        }
+
+        result = autofill.autofill_from_url('https://jobs.example.com/2', today=self.today)
+
+        self.assertEqual(result['source'], 'page_text')
+        self.assertEqual(result['fields']['role'], 'Junior Data Analyst')
+        self.assertNotIn('location', result['fields'])
+        self.assertIn('location', result['missing'])
+
+    @patch('applications.autofill.extract_job_fields')
+    @patch('applications.autofill.fetch_page', return_value='<html><body><p>Please sign in.</p></body></html>')
+    def test_login_wall_suggests_pasting_text(self, _fetch, extract):
+        with self.assertRaises(AutofillError) as raised:
+            autofill.autofill_from_url('https://jobs.example.com/3', today=self.today)
+
+        self.assertTrue(raised.exception.suggest_paste)
+        extract.assert_not_called()
+
+    @patch('applications.autofill.extract_job_fields')
+    def test_pasted_text_is_kept_as_the_description(self, extract):
+        extract.return_value = {
+            'company': 'Globex Corporation', 'role': 'Junior Data Analyst', 'location': '',
+            'job_type': 'Full-time', 'deadline_text': '', 'deadline_date': '',
+            'description_first_words': '', 'description_last_words': '',
+        }
+
+        result = autofill.autofill_from_text(SOURCE_TEXT, today=self.today)
+
+        self.assertEqual(result['source'], 'pasted_text')
+        self.assertEqual(result['fields']['job_description'], SOURCE_TEXT)
+        self.assertEqual(result['fields']['job_type'], 'Full-time')
+        self.assertNotIn('job_link', result['fields'])
+
+
+class AutofillViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    def post(self, data):
+        return self.client.post(reverse('application-autofill'), data, content_type='application/json')
+
+    def test_requires_login(self):
+        self.client.logout()
+
+        response = self.post({'job_link': 'https://jobs.example.com/1'})
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_requires_exactly_one_of_link_or_text(self):
+        self.assertEqual(self.post({}).status_code, 400)
+        self.assertEqual(
+            self.post({'job_link': 'https://jobs.example.com/1', 'job_text': 'Some text'}).status_code, 400,
+        )
+
+    @patch('applications.views.get_application_collection')
+    @patch('applications.views.autofill_from_url')
+    def test_returns_fields_without_saving_anything(self, autofill_from_url, get_collection):
+        autofill_from_url.return_value = {
+            'fields': {'company': 'Acme'}, 'source': 'structured_data', 'missing': ['location'],
+        }
+
+        response = self.post({'job_link': 'https://jobs.example.com/1'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['fields'], {'company': 'Acme'})
+        get_collection.assert_not_called()
+
+    @patch('applications.views.autofill_from_url')
+    def test_reports_errors_with_paste_hint(self, autofill_from_url):
+        autofill_from_url.side_effect = AutofillError('Blocked. Paste the job text instead.', suggest_paste=True)
+
+        response = self.post({'job_link': 'https://www.linkedin.com/jobs/view/1'})
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json(), {'detail': 'Blocked. Paste the job text instead.', 'suggest_paste': True})
+
+    @patch('applications.views.autofill_from_text')
+    def test_pasted_text_uses_text_extraction(self, autofill_from_text):
+        autofill_from_text.return_value = {'fields': {}, 'source': 'pasted_text', 'missing': []}
+
+        response = self.post({'job_text': 'A posting'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(autofill_from_text.call_args.args[0], 'A posting')
+
+    @patch('applications.views.get_application_collection')
+    def test_add_dialog_offers_autofill_but_edit_page_does_not(self, get_collection):
+        get_collection.return_value.find.return_value.sort.return_value = []
+        get_collection.return_value.count_documents.return_value = 0
+        list_page = self.client.get(reverse('application-list-page'))
+        self.assertContains(list_page, 'data-autofill')
+        self.assertContains(list_page, 'applications/autofill.js')
+
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id, 'owner_id': owner_key_for(self.user), 'company': 'Acme',
+            'role': 'Engineer', 'date_applied': '2026-10-16', 'status': 'Applied',
+        }
+        edit_page = self.client.get(reverse('application-edit-page', args=[application_id]))
+        self.assertNotContains(edit_page, 'data-autofill')
+        self.assertContains(edit_page, 'id="id_location"')
+        self.assertContains(edit_page, 'id="id_job_type"')
+
+
+class AiProviderErrorTests(TestCase):
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model')
+    @patch('applications.ai_service.genai.Client')
+    def test_overloaded_provider_reports_busy(self, gemini_client):
+        from google.genai.errors import ServerError
+
+        gemini_client.return_value.models.generate_content.side_effect = ServerError(
+            503, {'error': {'code': 503, 'message': 'High demand', 'status': 'UNAVAILABLE'}},
+        )
+
+        with self.assertRaisesMessage(AnalysisProviderError, 'busy right now'):
+            analyze_job_description('Python backend engineer')
+
+
+GOOD_ANALYSIS_JSON = json.dumps({
+    'summary': 'Backend role.', 'required_skills': ['Python'],
+    'skills_to_highlight': ['APIs'], 'things_to_note': [],
+})
+
+
+def _gemini_error(code):
+    from google.genai.errors import ClientError, ServerError
+
+    error_class = ServerError if code >= 500 else ClientError
+    return error_class(code, {'error': {'code': code, 'message': 'error', 'status': 'ERROR'}})
+
+
+@override_settings(
+    GEMINI_API_KEY='test-key', GEMINI_MODEL='main-model', GEMINI_FALLBACK_MODEL='lite-model',
+    AI_FALLBACK_BASE_URL='', AI_FALLBACK_API_KEY='', AI_FALLBACK_MODEL='', AI_TIMEOUT_SECONDS=15,
+)
+class AiProviderChainTests(TestCase):
+    @patch('applications.ai_service.genai.Client')
+    def test_busy_main_model_falls_back_to_lite_model(self, gemini_client):
+        generate = gemini_client.return_value.models.generate_content
+        generate.side_effect = [_gemini_error(503), SimpleNamespace(text=GOOD_ANALYSIS_JSON)]
+
+        result = analyze_job_description('Python backend engineer building APIs for payments')
+
+        self.assertEqual([call.kwargs['model'] for call in generate.call_args_list], ['main-model', 'lite-model'])
+        self.assertEqual(result['model'], 'lite-model')
+
+    @patch('applications.ai_service.genai.Client')
+    def test_all_models_busy_reports_busy(self, gemini_client):
+        gemini_client.return_value.models.generate_content.side_effect = [_gemini_error(503), _gemini_error(429)]
+
+        with self.assertRaisesMessage(AnalysisProviderError, 'busy right now'):
+            analyze_job_description('Python backend engineer')
+
+    @override_settings(
+        AI_FALLBACK_BASE_URL='https://api.example.com/openai/v1/',
+        AI_FALLBACK_API_KEY='fallback-key',
+        AI_FALLBACK_MODEL='open-model',
+    )
+    @patch('applications.ai_service.httpx.post')
+    @patch('applications.ai_service.genai.Client')
+    def test_openai_compatible_provider_is_tried_last(self, gemini_client, post):
+        gemini_client.return_value.models.generate_content.side_effect = [_gemini_error(503), _gemini_error(503)]
+        post.return_value = SimpleNamespace(
+            status_code=200,
+            json=lambda: {'choices': [{'message': {'content': f'```json\n{GOOD_ANALYSIS_JSON}\n```'}}]},
+        )
+
+        result = analyze_job_description('Python backend engineer building APIs for payments')
+
+        self.assertEqual(result['model'], 'open-model')
+        self.assertEqual(post.call_args.args[0], 'https://api.example.com/openai/v1/chat/completions')
+        self.assertEqual(post.call_args.kwargs['headers'], {'Authorization': 'Bearer fallback-key'})
+        self.assertEqual(post.call_args.kwargs['json']['model'], 'open-model')
+        self.assertEqual(post.call_args.kwargs['timeout'], 15)
+        self.assertIn('JSON Schema', post.call_args.kwargs['json']['messages'][0]['content'])
+
+    @override_settings(
+        GEMINI_API_KEY='',
+        AI_FALLBACK_BASE_URL='https://api.example.com/v1',
+        AI_FALLBACK_API_KEY='fallback-key',
+        AI_FALLBACK_MODEL='open-model',
+    )
+    @patch('applications.ai_service.httpx.post')
+    def test_fallback_provider_works_without_gemini_key(self, post):
+        post.return_value = SimpleNamespace(
+            status_code=200, json=lambda: {'choices': [{'message': {'content': GOOD_ANALYSIS_JSON}}]},
+        )
+
+        result = analyze_job_description('Python backend engineer building APIs for payments')
+
+        self.assertEqual(result['model'], 'open-model')
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_no_provider_configured_is_a_configuration_error(self):
+        with self.assertRaises(ImproperlyConfigured):
+            analyze_job_description('Python backend engineer')
+
+    @override_settings(GEMINI_FALLBACK_MODEL='')
+    @patch('applications.ai_service.genai.Client')
+    def test_fallback_model_can_be_turned_off(self, gemini_client):
+        gemini_client.return_value.models.generate_content.side_effect = [_gemini_error(503)]
+
+        with self.assertRaises(AnalysisProviderError):
+            analyze_job_description('Python backend engineer')
+
+        self.assertEqual(gemini_client.return_value.models.generate_content.call_count, 1)
+
+
+class DeadlinePassedTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    def application(self, **fields):
+        return {
+            '_id': ObjectId(), 'owner_id': owner_key_for(self.user), 'company': 'Acme', 'role': 'Engineer',
+            'date_applied': '2026-10-16', 'status': 'Applied', **fields,
+        }
+
+    @patch('applications.views.django_timezone.localdate', return_value=date(2026, 11, 30))
+    @patch('applications.views.get_application_collection')
+    def test_list_page_highlights_passed_deadlines_except_rejected(self, get_collection, _localdate):
+        get_collection.return_value.find.return_value.sort.return_value = [
+            self.application(company='Passed Co', deadline_date='2026-11-29'),
+            self.application(company='Future Co', deadline_date='2026-12-05'),
+            self.application(company='Rejected Co', deadline_date='2026-11-01', status='Rejected'),
+        ]
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('application-list-page'))
+
+        applications = {item['company']: item for item in response.context['applications']}
+        self.assertTrue(applications['Passed Co']['deadline_expired'])
+        self.assertFalse(applications['Future Co']['deadline_expired'])
+        self.assertFalse(applications['Rejected Co']['deadline_expired'])
+        self.assertContains(response, 'class="is-deadline-passed"', count=1)
+        self.assertContains(response, 'Deadline passed', count=1)
+
+    @patch('applications.views.django_timezone.localdate', return_value=date(2026, 11, 30))
+    @patch('applications.views.get_application_collection')
+    def test_deadline_today_has_not_passed(self, get_collection, _localdate):
+        get_collection.return_value.find.return_value.sort.return_value = [
+            self.application(deadline_date='2026-11-30'),
+        ]
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('application-list-page'))
+
+        self.assertFalse(response.context['applications'][0]['deadline_expired'])
+        self.assertNotContains(response, 'is-deadline-passed')
+
+    @patch('applications.views.django_timezone.localdate', return_value=date(2026, 11, 30))
+    @patch('applications.views.get_application_collection')
+    def test_overview_highlights_recent_application_with_passed_deadline(self, get_collection, _localdate):
+        get_collection.return_value.find.return_value.sort.return_value.limit.return_value = [
+            self.application(deadline_date='2026-11-20'),
+        ]
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('home'))
+
+        self.assertContains(response, 'latest-row is-deadline-passed')
+        self.assertContains(response, 'Deadline passed: 2026-11-20')
+        self.assertNotContains(response, 'Needs attention')
+
+    def test_application_form_has_no_next_step_fields(self):
+        from .forms import ApplicationForm
+
+        self.assertNotIn('next_step', ApplicationForm().fields)
+        self.assertNotIn('next_step_date', ApplicationForm().fields)
+
+
+PNG_BYTES = b'\x89PNG\r\n\x1a\nfake-image'
+
+
+class CompanyWebsiteFieldTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @patch('applications.views.get_application_collection')
+    def test_form_saves_website_as_bare_domain(self, get_collection):
+        self.client.post(reverse('application-create-page'), {
+            'company': 'DHL', 'role': 'Engineer', 'date_applied': '2026-11-30', 'status': 'Applied',
+            'company_website': 'https://www.DHL.com/my-en/home.html',
+        })
+
+        saved = get_collection.return_value.insert_one.call_args.args[0]
+        self.assertEqual(saved['company_website'], 'dhl.com')
+
+    @patch('applications.views.get_application_collection')
+    def test_invalid_website_is_rejected(self, get_collection):
+        for value in ('dhl', '192.168.1.1', 'localhost', 'bad_domain.com'):
+            with self.subTest(value=value):
+                response = self.client.post(
+                    reverse('application-list'),
+                    {'company': 'DHL', 'role': 'Engineer', 'company_website': value},
+                    content_type='application/json',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('company_website', response.json())
+
+    @patch('applications.views.get_application_collection')
+    def test_list_shows_logo_only_when_website_is_saved(self, get_collection):
+        get_collection.return_value.find.return_value.sort.return_value = [
+            {'_id': ObjectId(), 'owner_id': owner_key_for(self.user), 'company': 'DHL', 'role': 'Engineer',
+             'date_applied': '2026-11-30', 'status': 'Applied', 'company_website': 'dhl.com'},
+            {'_id': ObjectId(), 'owner_id': owner_key_for(self.user), 'company': 'Digital Omnis', 'role': 'Engineer',
+             'date_applied': '2026-11-30', 'status': 'Applied'},
+        ]
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('application-list-page'))
+
+        self.assertContains(response, 'src="/logos/dhl.com/"', count=1)
+        self.assertContains(response, 'class="company-logo"', count=1)
+
+
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class CompanyLogoViewTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @patch('applications.views.find_logo', return_value=('image/png', PNG_BYTES))
+    @patch('applications.views.get_application_collection')
+    def test_serves_logo_for_a_saved_website(self, get_collection, find_logo):
+        get_collection.return_value.count_documents.return_value = 1
+
+        response = self.client.get(reverse('company-logo', args=['dhl.com']))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertEqual(response.content, PNG_BYTES)
+        self.assertIn('max-age', response['Cache-Control'])
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
+        get_collection.return_value.count_documents.assert_called_once_with(
+            {'owner_id': owner_key_for(self.user), 'company_website': 'dhl.com'}, limit=1,
+        )
+
+    @patch('applications.views.find_logo')
+    @patch('applications.views.get_application_collection')
+    def test_refuses_websites_not_saved_by_the_user(self, get_collection, find_logo):
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('company-logo', args=['internal.example']))
+
+        self.assertEqual(response.status_code, 404)
+        find_logo.assert_not_called()
+
+    @patch('applications.views.find_logo', return_value=None)
+    @patch('applications.views.get_application_collection')
+    def test_missing_logo_returns_404_so_the_letter_stays(self, get_collection, _find_logo):
+        get_collection.return_value.count_documents.return_value = 1
+
+        response = self.client.get(reverse('company-logo', args=['dhl.com']))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_requires_login(self):
+        self.client.logout()
+
+        response = self.client.get(reverse('company-logo', args=['dhl.com']))
+
+        self.assertEqual(response.status_code, 302)
+
+
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class FindLogoTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    @patch('applications.logos.fetch_image')
+    @patch('applications.logos.fetch_page_and_url')
+    def test_prefers_the_largest_icon_the_site_declares(self, fetch_page, fetch_image):
+        fetch_page.return_value = ('https://www.dhl.com/my-en/home.html', '''
+            <link rel="icon" href="/favicon-16.png" sizes="16x16">
+            <link rel="icon" type="image/svg+xml" href="/logo.svg">
+            <link rel="apple-touch-icon" href="/touch.png">
+        ''')
+        fetch_image.return_value = ('image/png', PNG_BYTES)
+
+        self.assertEqual(logos.find_logo('dhl.com'), ('image/png', PNG_BYTES))
+        fetch_image.assert_called_once_with('https://www.dhl.com/touch.png', timeouts=logos.LOGO_TIMEOUTS)
+
+    @patch('applications.logos.fetch_image')
+    @patch('applications.logos.fetch_page_and_url')
+    def test_falls_back_to_icon_services_then_caches(self, fetch_page, fetch_image):
+        fetch_page.side_effect = AutofillError('blocked')
+        fetch_image.side_effect = [AutofillError('no touch icon'), ('image/x-icon', b'icon')]
+
+        self.assertEqual(logos.find_logo('dhl.com'), ('image/x-icon', b'icon'))
+        self.assertIn('icons.duckduckgo.com', fetch_image.call_args.args[0])
+
+        fetch_image.reset_mock()
+        self.assertEqual(logos.find_logo('dhl.com'), ('image/x-icon', b'icon'))
+        fetch_image.assert_not_called()
+
+    @patch('applications.logos.fetch_image', side_effect=AutofillError('none'))
+    @patch('applications.logos.fetch_page_and_url', side_effect=AutofillError('blocked'))
+    def test_remembers_when_no_logo_exists(self, _fetch_page, fetch_image):
+        self.assertIsNone(logos.find_logo('no-logo.example'))
+        calls = fetch_image.call_count
+
+        self.assertIsNone(logos.find_logo('no-logo.example'))
+        self.assertEqual(fetch_image.call_count, calls)
+
+    @patch('applications.autofill.urllib3.HTTPSConnectionPool')
+    @patch('applications.autofill.socket.getaddrinfo', return_value=_addrinfo('93.184.215.14'))
+    def test_svg_and_placeholder_responses_are_not_used(self, _getaddrinfo, pool_class):
+        for response in (
+            FakeResponse(headers={'Content-Type': 'image/svg+xml'}, body=b'<svg onload="alert(1)"/>'),
+            FakeResponse(status=404, headers={'Content-Type': 'image/png'}, body=PNG_BYTES),
+        ):
+            with self.subTest(status=response.status):
+                pool_class.return_value.urlopen.return_value = response
+                with self.assertRaises(AutofillError):
+                    autofill.fetch_image('https://icons.example.com/logo')
+
+
+class AutofillCompanyWebsiteTests(TestCase):
+    def test_ai_website_must_appear_in_text_and_not_be_a_job_site(self):
+        text = 'DHL Express is hiring. Learn more at www.dhl.com. Apply on jobstreet.com.'
+        base = {'company': 'DHL Express', 'role': '', 'location': '', 'job_type': 'Not stated',
+                'deadline_text': '', 'deadline_date': '', 'description_first_words': '',
+                'description_last_words': ''}
+
+        self.assertEqual(
+            autofill.verified_ai_fields(text, {**base, 'company_website': 'https://www.dhl.com'})['company_website'],
+            'dhl.com',
+        )
+        self.assertNotIn('company_website', autofill.verified_ai_fields(text, {**base, 'company_website': 'dhl.de'}))
+        self.assertNotIn('company_website', autofill.verified_ai_fields(text, {**base, 'company_website': 'jobstreet.com'}))

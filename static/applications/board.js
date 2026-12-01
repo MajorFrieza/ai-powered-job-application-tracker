@@ -43,7 +43,15 @@
         card.draggable = true;
         card.dataset.applicationId = application.id;
         card.dataset.status = application.status;
-        card.dataset.search = `${application.company} ${application.role} ${application.notes || ''}`.toLowerCase();
+        card.dataset.search = `${application.company} ${application.role} ${application.location || ''} ${application.notes || ''}`.toLowerCase();
+        const todayString = new Date().toISOString().slice(0, 10);
+        // A passed deadline no longer matters once the application has been rejected.
+        const deadlineExpired = Boolean(
+            application.deadline_date
+            && application.deadline_date < todayString
+            && application.status !== 'Rejected',
+        );
+        if (deadlineExpired) card.classList.add('is-deadline-passed');
 
         const body = document.createElement('div');
         body.className = 'card-body';
@@ -53,6 +61,18 @@
         mark.className = 'company-mark';
         mark.setAttribute('aria-hidden', 'true');
         mark.textContent = application.company.slice(0, 1).toUpperCase();
+        if (application.company_website) {
+            // The letter stays underneath; the logo covers it only once it has loaded.
+            const logo = document.createElement('img');
+            logo.className = 'company-logo';
+            logo.alt = '';
+            logo.loading = 'lazy';
+            logo.decoding = 'async';
+            logo.addEventListener('load', () => logo.classList.add('is-loaded'));
+            logo.addEventListener('error', () => logo.remove());
+            logo.src = `/logos/${encodeURIComponent(application.company_website)}/`;
+            mark.append(logo);
+        }
         const company = document.createElement('span');
         company.className = 'company-name';
         company.textContent = application.company;
@@ -98,13 +118,27 @@
         const role = document.createElement('p');
         role.className = 'application-role';
         role.textContent = application.role;
+        const place = [application.location, application.job_type].filter(Boolean).join(' · ');
+        const placeLine = document.createElement('p');
+        placeLine.className = 'application-place';
+        placeLine.textContent = place;
         const tags = document.createElement('div');
         tags.className = 'application-meta';
         const dateTag = document.createElement('span');
         dateTag.className = 'application-tag';
         dateTag.textContent = `Applied ${application.date_applied}`;
         tags.append(dateTag);
-        body.append(companyRow, role, tags);
+        if (application.deadline_date) {
+            const deadlineTag = document.createElement('span');
+            deadlineTag.className = `application-tag${deadlineExpired ? ' deadline-expired' : ''}`;
+            deadlineTag.textContent = deadlineExpired
+                ? `Deadline passed · ${application.deadline_date}`
+                : `Deadline ${application.deadline_date}`;
+            tags.append(deadlineTag);
+        }
+        body.append(companyRow, role);
+        if (place) body.append(placeLine);
+        body.append(tags);
 
         const footer = document.createElement('div');
         footer.className = 'application-card-footer';

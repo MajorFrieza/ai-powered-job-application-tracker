@@ -1,5 +1,7 @@
 # AI-Powered Job Application Tracker
 
+[![Tests](https://github.com/MajorFrieza/ai-powered-job-application-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/MajorFrieza/ai-powered-job-application-tracker/actions/workflows/tests.yml)
+
 A portfolio project for organizing a job search. Create an account, keep job applications in one place, review them on a kanban board, and use an LLM to summarize a job description and identify skills to emphasize.
 
 ## Features
@@ -7,24 +9,39 @@ A portfolio project for organizing a job search. Create an account, keep job app
 - Sign up, log in, and log out with Django authentication.
 - Add, edit, list, and delete job applications.
 - Track applications in Applied, Interview, Offer, and Rejected statuses.
+- Record application deadlines. When a deadline has passed, the application's card, list row, and overview row are tinted and labelled "Deadline passed" (not for rejected applications).
 - Move cards between statuses on the kanban board without reloading.
-- Analyze a job description for a summary, required skills, and skills to highlight.
+- Autofill a new application from a job link, or from pasted job text when a site cannot be read. Details come from the job data the page publishes when available; otherwise the AI model locates them and every value is checked against the page text before it is used. The description is copied from the posting, never written by the model, and nothing is saved until the user reviews the form.
+- Record location and job type for each application.
+- Show the company's logo on its card from an optional company website (such as `dhl.com`). The server finds the icon the company's own site publishes, falling back to DuckDuckGo's and Google's icon services, and keeps the company's initial when no real logo exists. Only websites saved on the user's own applications are looked up, results are cached for a week, and SVG images are never served.
+- Analyze a job description for a short summary, required skills, skills to highlight, and things to note. The summary is limited to about a quarter of the description's length, and each saved analysis records the model that produced it and when.
 - View a dashboard with application counts by status.
+- Try the app without signing up: an optional shared demo account with fictional sample data, reset on every start.
 - Keep each user's application data scoped to their account.
 
 ## Screenshots
 
-Screenshots are not captured yet. After configuring MongoDB and the AI API key, run the app, add sample applications, and save screenshots of:
+Taken from the demo account, which contains fictional sample data.
 
-1. The dashboard with status counts.
-2. The kanban board with at least one card in multiple columns.
-3. The edit page with a saved job-description analysis.
+**Overview.** Counts by status, and the latest applications. An application whose deadline has passed is shown in red.
 
-Add the images under `docs/screenshots/` and embed them here, for example:
+![Overview page with status counts and latest applications](docs/screenshots/dashboard.png)
 
-```markdown
-![Application dashboard](docs/screenshots/dashboard.png)
-```
+**Board.** Drag a card to another column to change its status.
+
+![Kanban board with applications in four status columns](docs/screenshots/board.png)
+
+**List.** The same applications as a table, with search, a status filter, and inline status changes.
+
+![Application list with deadlines and status selectors](docs/screenshots/list.png)
+
+**Autofill.** Paste a job link, or the job text, to fill in the new application.
+
+![New application dialog with the autofill box](docs/screenshots/add-dialog.png)
+
+**AI analysis.** A short summary, required skills, skills to highlight, and things to note, labelled with the model that wrote it.
+
+![Job description analysis with summary, skills, and things to note](docs/screenshots/analysis.png)
 
 ## Technology stack
 
@@ -74,6 +91,22 @@ Put the generated value in `DJANGO_SECRET_KEY` in `.env`. Configure `MONGODB_URI
 `GEMINI_API_KEY` is only needed for live job-description analysis. Create a key in Google AI Studio and put it in the private `.env` file. You can leave its placeholder while setting up the tracker; AI analysis will not work until you add a valid key. The key is used only on the server and must never be placed in browser JavaScript. Review the current [Gemini API pricing and free-tier details](https://ai.google.dev/gemini-api/docs/pricing); availability, limits, and data terms vary by model and account.
 Set `GEMINI_MODEL=gemini-3.8-flash` in `.env` to use the current model available to new Gemini API users.
 
+#### When the AI model is busy
+
+Popular models are sometimes overloaded. Each AI request has a time limit (`AI_TIMEOUT_SECONDS`, 15 by default) and is tried once per provider, in this order:
+
+1. `GEMINI_MODEL`, the main model.
+2. `GEMINI_FALLBACK_MODEL`, a lighter Gemini model on the same key (`gemini-3.5-flash-lite` by default). Set it empty to turn it off.
+3. An optional provider that uses the OpenAI chat completions format, such as Groq. It is used only when all three `AI_FALLBACK_*` settings are filled in. For Groq, create an API key in the Groq console, then set:
+
+   ```
+   AI_FALLBACK_BASE_URL=https://api.groq.com/openai/v1
+   AI_FALLBACK_API_KEY=your-groq-api-key
+   AI_FALLBACK_MODEL=a-model-id-listed-in-the-groq-console
+   ```
+
+   Check the provider's current free-tier limits and data terms before using it. Every saved analysis records which model produced it, and autofilled values are checked against the posting whichever provider is used.
+
 After changing `requirements.txt`, update the packages in your virtual environment:
 
 ```powershell
@@ -108,15 +141,24 @@ python manage.py check
 
 Create an account at `/accounts/signup/`, add applications at `/applications/`, view the board at `/board/`, and see the dashboard at `/`.
 
+### Demo account (optional)
+
+Set `DJANGO_DEMO_MODE=True` in `.env`, then create the demo account and its sample applications:
+
+```powershell
+python manage.py seed_demo
+```
+
+The landing and login pages then show a "Try the demo" button that logs in to a shared account named `demo`. Run `seed_demo` again at any time to reset its data. The username `demo` cannot be registered, the account has no password, and a banner warns visitors that the data is shared. Each user, including the demo account, can run at most 30 analyses and 30 autofills an hour.
+
 ### Test
 
 ```powershell
 python manage.py test applications accounts
-node --check static\applications\board.js
-node --check static\applications\analyze.js
+Get-ChildItem static\applications\*.js | ForEach-Object { node --check $_.FullName }
 ```
 
-The automated tests mock MongoDB and the AI provider; they do not require credentials or make API calls. For a complete demo, configure MongoDB and (if you want to show AI analysis) a Gemini API key, then verify those services locally.
+The automated tests mock MongoDB and the AI provider; they do not require credentials or make API calls. GitHub Actions runs the same checks on every push and pull request (`.github/workflows/tests.yml`). For a complete demo, configure MongoDB and (if you want to show AI analysis) a Gemini API key, then verify those services locally.
 
 ## API endpoints
 
@@ -128,14 +170,16 @@ All application API endpoints require the user to be authenticated.
 | `GET` / `PUT` / `DELETE` | `/api/applications/{id}/` | Retrieve, replace, or delete one application |
 | `PATCH` | `/api/applications/{id}/status/` | Update an application's status |
 | `POST` | `/api/applications/{id}/analyze/` | Analyze and save a job description |
+| `POST` | `/api/applications/autofill/` | Read a job link or pasted text and return form values (saves nothing; limited to 30 requests per hour) |
 
 ## Technical decisions
 
 - **PyMongo for application documents:** The project stores job applications in MongoDB without adding an ORM abstraction. Django's built-in ORM remains responsible for users, sessions, and authentication in SQLite.
-- **Owner ID on every application:** Each MongoDB document stores the authenticated Django user's ID. Reads and writes include that owner ID in their MongoDB filters, so clients cannot select another user's records by changing an ID in a request.
+- **Owner key on every application:** Each MongoDB document stores its owner's key, and every read and write filters by it, so clients cannot select another user's records by changing an ID in a request. The key is a random value stored with the user (`accounts.AccountProfile`), not the user's numeric ID: if the SQLite user database is recreated, numeric IDs start again from 1, and a new user would otherwise see an earlier user's records. Users that existed before this change keep their numeric ID as their key, so their records stay linked.
 - **DRF serializers and Django forms:** Both API and template submissions are validated on the server. Browser validation improves usability but is not trusted as a security boundary.
 - **AI calls stay on the server:** The browser sends a job description to Django; Django reads the secret API key from the environment, makes one provider request, validates the structured response, and saves the result to MongoDB.
 - **Vanilla JavaScript for the board:** The board uses `fetch` with a CSRF token to request JSON and patch only the status field. No client-side framework or full-page reload is required.
+- **Autofill fetches pages safely:** Fetching a user-supplied URL from the server can be abused to reach internal services. The fetcher allows only http and https on ports 80 and 443, refuses hosts that resolve to any private, loopback, or link-local address, connects to the exact address it checked (so DNS cannot change between the check and the request), re-checks every redirect, and limits time and response size. Sites such as LinkedIn and Indeed usually block automated reading; the app then asks the user to paste the job text.
 - **SQLite for Django auth:** This keeps Django's user and session features on its supported ORM path. For hosted demos, SQLite persistence depends on the hosting filesystem; on ephemeral instances, users can be lost after a restart or redeploy. Use a persistent disk or a managed relational database if durable hosted accounts are required.
 
 ## Deployment preparation: Render
@@ -148,6 +192,8 @@ All application API endpoints require the user to be authenticated.
    - `DJANGO_ALLOWED_HOSTS` to the Render hostname, such as `your-service.onrender.com`.
    - `DJANGO_CSRF_TRUSTED_ORIGINS` to the full HTTPS origin, such as `https://your-service.onrender.com`.
    - `MONGODB_URI` and `GEMINI_API_KEY` to their private values.
-4. Deploy and check the Render logs and the service URL.
+   - Optionally, the `AI_FALLBACK_*` settings for a second AI provider.
+4. In MongoDB Atlas, allow connections from Render. Render's free tier has no fixed outgoing IP address, so this usually means adding `0.0.0.0/0` under **Network Access**; the database user's password is then the only protection, so keep it long and private.
+5. Deploy and check the Render logs and the service URL. On every start, `seed_demo` recreates the demo account (`DJANGO_DEMO_MODE` is on in `render.yaml`).
 
-The Blueprint generates `DJANGO_SECRET_KEY`. Never commit real keys or URIs to this repository. SQLite on an ephemeral Render filesystem is not durable across instance replacement; configure persistent storage or accept that demo accounts may need to be recreated. MongoDB application data remains stored in the configured MongoDB deployment.
+The Blueprint generates `DJANGO_SECRET_KEY`. Never commit real keys or URIs to this repository. On Render's free tier the SQLite user database is recreated on every deploy and restart, so accounts other than the demo account are lost; their MongoDB records remain but are no longer linked to any user, and new users never see them. Configure persistent storage or a managed database if durable hosted accounts are required.

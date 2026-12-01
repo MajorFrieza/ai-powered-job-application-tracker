@@ -81,6 +81,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'accounts.context_processors.demo',
             ],
         },
     },
@@ -154,6 +155,10 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+# A shared demo account with sample data, entered with a "Try the demo" button.
+DEMO_MODE = os.environ.get('DJANGO_DEMO_MODE', 'False').lower() == 'true'
+DEMO_USERNAME = 'demo'
+
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'login'
@@ -163,7 +168,20 @@ LOGOUT_REDIRECT_URL = 'login'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+REST_FRAMEWORK = {
+    # Autofill and analysis call paid or rate-limited services, so limit how often each user runs them.
+    'DEFAULT_THROTTLE_RATES': {'autofill': '30/hour', 'analysis': '30/hour'},
+}
+
 MONGODB_URI = os.environ.get('MONGODB_URI')
 MONGODB_DATABASE = os.environ.get('MONGODB_DATABASE', 'job_tracker')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.8-flash')
+# Tried when the main model is overloaded or fails. Set it empty to turn it off.
+GEMINI_FALLBACK_MODEL = os.environ.get('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash-lite')
+# Optional provider that uses the OpenAI chat completions format (for example Groq), tried last.
+AI_FALLBACK_BASE_URL = os.environ.get('AI_FALLBACK_BASE_URL', '')
+AI_FALLBACK_API_KEY = os.environ.get('AI_FALLBACK_API_KEY', '')
+AI_FALLBACK_MODEL = os.environ.get('AI_FALLBACK_MODEL', '')
+# Time limit for each AI request, in seconds.
+AI_TIMEOUT_SECONDS = int(os.environ.get('AI_TIMEOUT_SECONDS', '15'))

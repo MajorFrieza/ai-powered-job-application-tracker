@@ -25,15 +25,28 @@
         addText(body, 'h3', 'h6', 'Summary');
         addText(body, 'p', '', analysis.summary);
 
-        for (const [heading, skills] of [
+        for (const [heading, items] of [
             ['Required skills', analysis.required_skills],
             ['Skills to highlight', analysis.skills_to_highlight],
+            ['Things to note', analysis.things_to_note],
         ]) {
+            if (!items || items.length === 0) continue;
             addText(body, 'h3', 'h6', heading);
             const list = document.createElement('ul');
-            for (const skill of skills) addText(list, 'li', '', skill);
+            for (const item of items) addText(list, 'li', '', item);
             body.append(list);
         }
+
+        const analyzedOn = analysis.analyzed_at
+            ? new Date(analysis.analyzed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+            : '';
+        addText(
+            body,
+            'p',
+            'analysis-attribution mb-0',
+            `AI-generated${analysis.model ? ` by ${analysis.model}` : ''}${analyzedOn ? ` on ${analyzedOn}` : ''}. `
+                + 'It can be wrong, so check it against the posting.',
+        );
         card.append(body);
         resultContainer.append(card);
     };

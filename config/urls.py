@@ -22,6 +22,7 @@ from applications.views import (
     application_delete_page,
     application_edit_page,
     application_list_page,
+    company_logo,
     dashboard_page,
     kanban_board_page,
 )
@@ -30,6 +31,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('applications/', application_list_page, name='application-list-page'),
     path('board/', kanban_board_page, name='kanban-board'),
+    path('logos/<str:domain>/', company_logo, name='company-logo'),
     path('applications/new/', application_create_page, name='application-create-page'),
     path('applications/<str:application_id>/edit/', application_edit_page, name='application-edit-page'),
     path('applications/<str:application_id>/delete/', application_delete_page, name='application-delete-page'),

@@ -6,7 +6,7 @@
     <title>{% block title %}Job Application Tracker{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
     {% load static %}
-    <link href="{% static 'css/app.css' %}" rel="stylesheet">
+    <link href="{% static 'css/app.css' %}?v=9" rel="stylesheet">
 </head>
 <body>
     <nav class="navbar navbar-expand app-navbar">
@@ -40,6 +40,11 @@
             </div>
         </div>
     </nav>
+    {% if is_demo_user %}
+        <div class="demo-banner" role="note">
+            You are using the shared demo account with fictional sample data. Anyone can see and change it, and it resets regularly, so do not enter personal details.
+        </div>
+    {% endif %}
     <main class="container-fluid app-container app-main">
         {% block content %}{% endblock %}
     </main>

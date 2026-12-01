@@ -25,8 +25,8 @@
         </div>
         {% for status, count in status_counts.items %}
             <div class="progress-row">
-                <span class="progress-label" style="--status-color: var(--status-{{ status|lower }})"><i class="status-dot"></i>{{ status }}</span>
-                <span class="progress-track"><span class="progress-value" style="display:block;width:{% if total_applications %}{% widthratio count total_applications 100 %}{% else %}0{% endif %}%"></span></span>
+                <span class="progress-label status-{{ status|lower }}"><i class="status-dot"></i>{{ status }}</span>
+                <span class="progress-track"><span class="progress-value" data-width="{% if total_applications %}{% widthratio count total_applications 100 %}{% else %}0{% endif %}"></span></span>
                 <span class="progress-count">{{ count }}</span>
             </div>
         {% empty %}
@@ -40,9 +40,16 @@
             <a href="{% url 'kanban-board' %}">View board &nbsp;→</a>
         </div>
         {% for application in recent_applications %}
-            <div class="latest-row">
+            <div class="latest-row{% if application.deadline_expired %} is-deadline-passed{% endif %}">
                 <span class="latest-company">{{ application.company }}<span class="latest-role">{{ application.role }}</span></span>
                 <span class="latest-date">{{ application.date_applied }}</span>
+                {% if application.deadline_date %}
+                    <span class="latest-date {% if application.deadline_expired %}deadline-expired{% endif %}">
+                        Deadline{% if application.deadline_expired %} passed{% endif %}: {{ application.deadline_date }}
+                    </span>
+                {% else %}
+                    <span></span>
+                {% endif %}
                 <span class="status-pill" data-status="{{ application.status }}">{{ application.status }}</span>
                 <a href="{% url 'application-edit-page' application_id=application.id %}" aria-label="Edit {{ application.company }}">↗</a>
             </div>
@@ -51,6 +58,7 @@
         {% endfor %}
     </section>
     {% include "applications/_add_modal.html" %}
+    <script src="{% static 'applications/dashboard.js' %}" defer></script>
 {% else %}
     <div class="landing-hero">
         <p class="eyebrow">✦ Your next chapter starts here</p>
@@ -60,6 +68,12 @@
             <a class="btn btn-brand" href="{% url 'signup' %}">Create an account</a>
             <a class="btn btn-outline-secondary" href="{% url 'login' %}">Log in</a>
         </div>
+        {% if demo_mode %}
+            <form class="demo-entry" method="post" action="{% url 'demo-login' %}">
+                {% csrf_token %}
+                <button class="btn btn-link" type="submit">Or try the demo with sample data, no sign-up needed →</button>
+            </form>
+        {% endif %}
     </div>
 {% endif %}
 <script src="{% static 'applications/application-filters.js' %}" defer></script>

@@ -12,6 +12,10 @@
     --status-interview: #c28a35;
     --status-offer: #3d8264;
     --status-rejected: #a57878;
+    --attention-text: #8f5a56;
+    --deadline-red: #dc2626;
+    --deadline-red-text: #b91c1c;
+    --deadline-red-tint: #fef2f2;
 }
 
 body {
@@ -114,6 +118,8 @@ h1, h2, h3, .navbar-brand {
 .page-subtitle { margin: 0; color: var(--folio-muted); font-size: .95rem; }
 .btn-brand { border-color: var(--folio-green); background: var(--folio-green); color: #fff; }
 .btn-brand:hover, .btn-brand:focus { border-color: var(--folio-green-dark); background: var(--folio-green-dark); color: #fff; }
+.btn-outline-brand { border-color: var(--folio-green); background: #fff; color: var(--folio-green); }
+.btn-outline-brand:hover, .btn-outline-brand:focus { border-color: var(--folio-green); background: var(--folio-green); color: #fff; }
 .btn-brand .plus { margin-right: .35rem; font-size: 1.1rem; line-height: 0; vertical-align: -.04em; }
 
 .status-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 1.15rem; overflow: hidden; border: 1px solid var(--folio-line); border-radius: .55rem; background: #fff; }
@@ -148,12 +154,22 @@ h1, h2, h3, .navbar-brand {
 .application-card.is-dragging { opacity: .45; }
 .application-card .card-body { padding: .75rem; }
 .card-company-row { display: flex; align-items: center; gap: .55rem; }
-.company-mark { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border: 1px solid #e8ece9; border-radius: .35rem; color: var(--folio-green); font-size: .85rem; font-weight: 700; }
+.company-mark { position: relative; display: grid; overflow: hidden; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border: 1px solid #e8ece9; border-radius: .35rem; background: #fff; color: var(--folio-green); font-size: .85rem; font-weight: 700; }
+.company-logo { position: absolute; inset: 0; width: 100%; height: 100%; padding: 3px; background: #fff; object-fit: contain; opacity: 0; transition: opacity .15s; }
+.company-logo.is-loaded { opacity: 1; }
 .company-name { overflow: hidden; color: #35413a; font-size: .9rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .card-menu { margin-left: auto; padding: 0 .25rem; border: 0; background: transparent; color: #758078; font-size: 1.05rem; line-height: 1; text-decoration: none; }
 .application-role { margin: .65rem 0 .5rem; color: #29352e; font-size: .875rem; font-weight: 500; }
+.application-place { margin: -.3rem 0 .5rem; color: #68746c; font-size: .78rem; }
 .application-meta { display: flex; flex-wrap: wrap; gap: .35rem; color: #68746c; font-size: .78rem; }
 .application-tag { display: inline-block; padding: .2rem .4rem; border: 1px solid #e6eae7; border-radius: .2rem; color: #68746c; font-size: .75rem; }
+.deadline-expired { color: var(--deadline-red-text) !important; font-weight: 600; }
+/* Applications whose deadline has passed: a red tint and left edge on the whole card or row. */
+.application-card.is-deadline-passed { border-color: #fca5a5; border-left: 4px solid var(--deadline-red); background: var(--deadline-red-tint); }
+.application-table tr.is-deadline-passed > td { background: var(--deadline-red-tint); }
+.application-table tr.is-deadline-passed > td:first-child { box-shadow: inset 4px 0 0 var(--deadline-red); }
+.latest-row.is-deadline-passed { margin: 0 -.6rem; padding-right: .6rem; padding-left: .6rem; border-left: 4px solid var(--deadline-red); background: var(--deadline-red-tint); }
+.deadline-label { display: block; font-size: .75rem; }
 .application-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: .7rem; padding-top: .5rem; border-top: 1px solid #e8ece9; color: #68746c; font-size: .78rem; }
 .application-card-footer a { color: #76837b; text-decoration: none; }
 .application-card-footer a:hover { color: var(--folio-green); }
@@ -161,7 +177,7 @@ h1, h2, h3, .navbar-brand {
 .column-add:hover { color: var(--folio-green); }
 
 .application-table-wrap { overflow-x: auto; border: 1px solid var(--folio-line); border-radius: .45rem; background: #fff; }
-.application-table { min-width: 650px; margin: 0; }
+.application-table { min-width: 760px; margin: 0; }
 .application-table thead th { padding: .8rem; border-bottom: 1px solid var(--folio-line); background: #f5f7f5; color: #68746c; font-size: .82rem; font-weight: 600; }
 .application-table tbody td { padding: .62rem .8rem; border-color: #edf0ee; vertical-align: middle; }
 .application-table tbody tr:last-child td { border-bottom: 0; }
@@ -176,13 +192,34 @@ h1, h2, h3, .navbar-brand {
 .overview-section-heading a { color: var(--folio-ink); font-size: .9rem; text-decoration: none; }
 .progress-row { display: grid; grid-template-columns: 100px minmax(80px, 1fr) 25px; align-items: center; gap: .75rem; padding: .62rem 0; border-bottom: 1px solid var(--folio-line); }
 .progress-label { display: flex; align-items: center; gap: .45rem; color: #59665f; font-size: .875rem; }
+.progress-label.status-applied { --status-color: var(--status-applied); }
+.progress-label.status-interview { --status-color: var(--status-interview); }
+.progress-label.status-offer { --status-color: var(--status-offer); }
+.progress-label.status-rejected { --status-color: var(--status-rejected); }
 .progress-track { height: 5px; overflow: hidden; background: #e7ece8; }
-.progress-value { height: 100%; background: #458c5a; }
+.progress-value { display: block; width: 0; height: 100%; background: #458c5a; }
 .progress-count { color: #536057; font-size: .85rem; text-align: right; }
-.latest-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto auto 20px; align-items: center; gap: 1rem; padding: .65rem 0; border-bottom: 1px solid var(--folio-line); }
+.latest-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto auto auto 20px; align-items: center; gap: 1rem; padding: .65rem 0; border-bottom: 1px solid var(--folio-line); }
 .latest-company { font-size: .9rem; font-weight: 600; }
 .latest-role { display: block; margin-top: .12rem; color: #68746c; font-size: .82rem; font-weight: 400; }
 .latest-date { color: #68746c; font-size: .82rem; }
+.demo-banner { padding: .55rem 1rem; border-bottom: 1px solid var(--folio-line); background: #fbf3e5; color: #6f4d14; font-size: .85rem; text-align: center; }
+.demo-entry { margin-top: .75rem; text-align: center; }
+.demo-entry .btn-link { padding: 0; color: var(--folio-green); font-size: .9rem; text-decoration: none; }
+.demo-entry .btn-link:hover { color: var(--folio-green-dark); text-decoration: underline; }
+.autofill { margin-bottom: 1.25rem; padding: .85rem; border: 1px solid var(--folio-line); border-radius: .375rem; background: #f8faf8; }
+.autofill .form-label { font-weight: 600; }
+.autofill-optional { margin-left: .3rem; color: var(--folio-muted); font-size: .78rem; font-weight: 400; }
+.autofill-row { display: flex; gap: .5rem; }
+.autofill-row .btn { flex: 0 0 auto; }
+.autofill-toggle { margin-top: .35rem; padding: 0; color: var(--folio-green); font-size: .82rem; text-decoration: none; }
+.autofill-toggle:hover { color: var(--folio-green-dark); text-decoration: underline; }
+.autofill-paste { margin-top: .5rem; }
+.autofill-status { margin: .5rem 0 0; color: #58655d; font-size: .82rem; }
+.autofill-status:empty { display: none; }
+.autofill-status.is-error { color: var(--attention-text); }
+.autofill-mark { margin-top: .25rem; color: var(--folio-green); font-size: .75rem; }
+.analysis-attribution { padding-top: .55rem; border-top: 1px solid var(--folio-line); color: var(--folio-muted); font-size: .8rem; }
 .status-pill { display: inline-block; padding: .25rem .5rem; border-radius: .22rem; background: #edf4f8; color: #527185; font-size: .8rem; }
 .status-pill[data-status="Interview"] { background: #fbf3e5; color: #98691c; }
 .status-pill[data-status="Offer"] { background: #e9f4ed; color: #397352; }
@@ -232,6 +269,9 @@ h1, h2, h3, .navbar-brand {
     .search-control { max-width: none; flex: 1; }
     .filter-control { max-width: 145px; }
     .progress-row { grid-template-columns: 85px minmax(50px, 1fr) 22px; gap: .5rem; }
-    .latest-row { grid-template-columns: minmax(100px, 1fr) auto auto 16px; gap: .5rem; }
+    .latest-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
+    .latest-company { grid-column: 1 / -1; }
+    .latest-date { overflow-wrap: anywhere; }
+    .latest-row > a { justify-self: end; }
     .app-footer { gap: .5rem; font-size: .7rem; }
 }
