@@ -268,3 +268,63 @@ def extract_job_fields(text):
         temperature=0,
     )
     return result
+
+
+CV_FIT_SUMMARY_WORDS = 45
+
+
+def match_cv(cv_text, job_description):
+    """Compare a CV with a job description.
+
+    Returns {fit_summary, matched: [{requirement, evidence}], missing: [requirement], model}.
+    Every `evidence` must be an exact quote from the CV; the caller drops any it cannot find.
+    """
+    response_schema = {
+        'type': 'object',
+        'properties': {
+            'fit_summary': {'type': 'string'},
+            'matched': {
+                'type': 'array',
+                'items': {
+                    'type': 'object',
+                    'properties': {
+                        'requirement': {'type': 'string'},
+                        'evidence': {'type': 'string'},
+                    },
+                    'required': ['requirement', 'evidence'],
+                },
+            },
+            'missing': {'type': 'array', 'items': {'type': 'string'}},
+        },
+        'required': ['fit_summary', 'matched', 'missing'],
+    }
+    system_instruction = (
+        'You compare a candidate\'s CV with a job description, honestly and briefly.\n'
+        f'- fit_summary: at most {CV_FIT_SUMMARY_WORDS} words. How well the CV fits the job\'s main '
+        'requirements, and the biggest gap if there is one. Do not flatter.\n'
+        '- matched: up to 10 requirements from the job description that the CV shows evidence for. '
+        'requirement is a short phrase. evidence is an exact quote from the CV, at most 25 words, copied '
+        'character for character, that shows it. If you cannot quote the CV, leave the requirement out.\n'
+        '- missing: up to 8 important requirements from the job description that the CV does not show.\n'
+        'Use only the two texts. Never invent or assume experience that the CV does not state.'
+    )
+    result, model = _generate_json(
+        f'CV:\n\n{cv_text}\n\n---\n\nJob description:\n\n{job_description}',
+        system_instruction,
+        response_schema,
+        temperature=0.1,
+    )
+    if not isinstance(result.get('fit_summary'), str):
+        raise AnalysisProviderError('The AI service returned an unexpected response format.')
+    matched = [
+        {'requirement': str(item.get('requirement', ''))[:120], 'evidence': str(item.get('evidence', ''))[:300]}
+        for item in result.get('matched') or []
+        if isinstance(item, dict) and item.get('requirement') and item.get('evidence')
+    ][:10]
+    missing = [str(item)[:120] for item in result.get('missing') or [] if isinstance(item, str) and item][:8]
+    return {
+        'fit_summary': _limit_words(result['fit_summary'], CV_FIT_SUMMARY_WORDS),
+        'matched': matched,
+        'missing': missing,
+        'model': model,
+    }

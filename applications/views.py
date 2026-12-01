@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpResponse
@@ -18,11 +19,14 @@ from rest_framework.views import APIView
 
 from accounts.models import owner_key_for
 
-from .ai_service import AnalysisProviderError, analyze_job_description
+from .ai_service import AnalysisProviderError, analyze_job_description, match_cv
 from .autofill import AutofillError, autofill_from_text, autofill_from_url
+from .cv import MAX_CV_CHARACTERS, delete_cv, fingerprint, get_cv, save_cv, verified_match
 from .domains import InvalidDomain, normalize_domain
+from .export import applications_csv
 from .logos import find_logo
 from .forms import ApplicationForm
+from .history import initial_history, progress_stats, status_change_push, timeline
 from .mongo import get_application_collection
 from .serializers import (
     APPLICATION_STATUSES,
@@ -81,6 +85,15 @@ def _dates_to_iso(data):
     return data
 
 
+def _update_command(document, update):
+    """$set the update, and record a status change in the application's history."""
+    command = {'$set': update}
+    push = status_change_push(document.get('status'), update.get('status'), update['updated_at'])
+    if push:
+        command['$push'] = push
+    return command
+
+
 def _mark_expired_deadlines(applications):
     today = django_timezone.localdate().isoformat()
     for application in applications:
@@ -106,6 +119,13 @@ def dashboard_page(request):
                 application['id'] = str(application['_id'])
             _mark_expired_deadlines(recent)
             context['recent_applications'] = recent
+            context['stats'] = progress_stats(
+                collection.find(
+                    {'owner_id': owner_id},
+                    {'status': 1, 'date_applied': 1, 'status_history': 1},
+                ),
+                django_timezone.localdate(),
+            )
             context['return_to'] = 'board'
             context['add_form'] = ApplicationForm()
         except DATABASE_ERRORS as error:
@@ -169,6 +189,7 @@ def application_create_page(request):
         document = {
             **_dates_to_iso(dict(form.cleaned_data)),
             'owner_id': owner_key_for(request.user),
+            'status_history': initial_history(form.cleaned_data['status'], now),
             'created_at': now,
             'updated_at': now,
         }
@@ -202,10 +223,11 @@ def application_edit_page(request, application_id):
         update = {**_dates_to_iso(dict(form.cleaned_data)), 'updated_at': updated_at}
         if form.cleaned_data['job_description'] != document.get('job_description', ''):
             update['ai_analysis'] = None
+            update['cv_match'] = None
         try:
             collection.update_one(
                 {'_id': document['_id'], 'owner_id': owner_key_for(request.user)},
-                {'$set': update},
+                _update_command(document, update),
             )
         except DATABASE_ERRORS as error:
             return _database_error_page(request, error)
@@ -218,8 +240,23 @@ def application_edit_page(request, application_id):
             'page_title': 'Edit application',
             'application_id': application_id,
             'analysis': document.get('ai_analysis'),
+            'timeline': timeline(document),
+            **_cv_match_context(request.user, document),
         },
     )
+
+
+def _cv_match_context(user, document):
+    try:
+        cv = get_cv(owner_key_for(user))
+    except DATABASE_ERRORS:
+        cv = None
+    match = document.get('cv_match')
+    return {
+        'has_cv': cv is not None,
+        'cv_match': match,
+        'cv_match_stale': bool(match and cv and match.get('cv_fingerprint') != fingerprint(cv['cv_text'])),
+    }
 
 
 @login_required
@@ -255,6 +292,7 @@ class ApplicationListCreateView(APIView):
         document = {
             **serializer.validated_data,
             'owner_id': owner_key_for(request.user),
+            'status_history': initial_history(serializer.validated_data['status'], now),
             'created_at': now,
             'updated_at': now,
         }
@@ -299,10 +337,11 @@ class ApplicationDetailView(APIView):
         _dates_to_iso(update)
         if serializer.validated_data['job_description'] != document.get('job_description', ''):
             update['ai_analysis'] = None
+            update['cv_match'] = None
         try:
             collection.update_one(
                 {'_id': document['_id'], 'owner_id': owner_key_for(request.user)},
-                {'$set': update},
+                _update_command(document, update),
             )
         except (ImproperlyConfigured, ServerSelectionTimeoutError, PyMongoError) as error:
             return _database_error_response(error)
@@ -338,7 +377,7 @@ class ApplicationStatusUpdateView(APIView):
             update = {'status': serializer.validated_data['status'], 'updated_at': updated_at}
             collection.update_one(
                 {'_id': document['_id'], 'owner_id': owner_key_for(request.user)},
-                {'$set': update},
+                _update_command(document, update),
             )
         except (ImproperlyConfigured, ServerSelectionTimeoutError, PyMongoError) as error:
             return _database_error_response(error)
@@ -471,3 +510,112 @@ def company_logo(request, domain):
     response['X-Content-Type-Options'] = 'nosniff'
     response['Content-Security-Policy'] = "default-src 'none'"
     return response
+
+
+@require_GET
+@login_required
+def application_export_csv(request):
+    """Download all of the user's applications as a CSV file."""
+    try:
+        applications = list(
+            get_application_collection()
+            .find({'owner_id': owner_key_for(request.user)})
+            .sort('date_applied', -1)
+        )
+    except DATABASE_ERRORS as error:
+        return _database_error_page(request, error)
+    filename = f'applications-{django_timezone.localdate().isoformat()}.csv'
+    response = HttpResponse(applications_csv(applications), content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+def _is_demo_user(user):
+    return settings.DEMO_MODE and user.username == settings.DEMO_USERNAME
+
+
+@login_required
+def cv_page(request):
+    """View, replace, or delete the user's CV."""
+    owner_id = owner_key_for(request.user)
+    read_only = _is_demo_user(request.user)
+    error = ''
+    if request.method == 'POST':
+        if read_only:
+            messages.info(request, 'The demo account uses a fixed sample CV, so it cannot be changed.')
+            return redirect('cv-page')
+        try:
+            if request.POST.get('action') == 'delete':
+                delete_cv(owner_id)
+                messages.success(request, 'Your CV and every comparison made from it were deleted.')
+                return redirect('cv-page')
+            cv_text = request.POST.get('cv_text', '').strip()
+            if not cv_text:
+                error = 'Paste your CV text before saving.'
+            elif len(cv_text) > MAX_CV_CHARACTERS:
+                error = f'Your CV is too long. Keep it under {MAX_CV_CHARACTERS:,} characters.'
+            else:
+                save_cv(owner_id, cv_text)
+                messages.success(request, 'Your CV was saved. Open an application to compare it.')
+                return redirect('cv-page')
+        except DATABASE_ERRORS as database_error:
+            return _database_error_page(request, database_error)
+    try:
+        cv = get_cv(owner_id)
+    except DATABASE_ERRORS as database_error:
+        return _database_error_page(request, database_error)
+    return render(request, 'applications/cv.html', {
+        'cv': cv,
+        'cv_text': request.POST.get('cv_text', '') if error else (cv or {}).get('cv_text', ''),
+        'error': error,
+        'read_only': read_only,
+        'max_characters': MAX_CV_CHARACTERS,
+    })
+
+
+class ApplicationCvMatchView(APIView):
+    """Compare the user's CV with one application's job description, and save the result."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'cv_match'
+
+    def post(self, request, application_id):
+        owner_id = owner_key_for(request.user)
+        try:
+            collection = get_application_collection()
+            document = _owned_application(collection, application_id, request.user)
+            cv = get_cv(owner_id)
+        except DATABASE_ERRORS as error:
+            return _database_error_response(error)
+        if document is None:
+            return Response({'detail': 'Application not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if cv is None:
+            return Response({'detail': 'Add your CV first, on the Your CV page.'}, status=status.HTTP_400_BAD_REQUEST)
+        job_description = (document.get('job_description') or '').strip()
+        if not job_description:
+            return Response(
+                {'detail': 'Add the job description to this application first, then save it.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            result = verified_match(cv['cv_text'], match_cv(cv['cv_text'], job_description))
+        except ImproperlyConfigured as error:
+            logger.error('CV match configuration error: %s', error)
+            return Response({'detail': str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except AnalysisProviderError as error:
+            return Response({'detail': str(error)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        cv_match = {
+            **result,
+            'cv_fingerprint': fingerprint(cv['cv_text']),
+            'matched_at': datetime.now(timezone.utc),
+        }
+        try:
+            collection.update_one(
+                {'_id': document['_id'], 'owner_id': owner_id}, {'$set': {'cv_match': cv_match}},
+            )
+        except DATABASE_ERRORS as error:
+            return _database_error_response(error)
+        return Response({'cv_match': cv_match})

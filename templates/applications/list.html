@@ -25,6 +25,7 @@
     <span class="application-total">{{ total_applications }} application{{ total_applications|pluralize }}</span>
     <span class="toolbar-spacer"></span>
     {% include "applications/_toolbar_controls.html" %}
+    {% if applications %}<a class="btn btn-sm btn-outline-brand export-link" href="{% url 'application-export-csv' %}" download>Export CSV</a>{% endif %}
 </div>
 
 {% if applications %}

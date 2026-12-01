@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Your CV · Folio{% endblock %}
+
+{% block content %}
+<header class="page-heading">
+    <div>
+        <p class="eyebrow">✦ Your story</p>
+        <h1>Your CV.</h1>
+        <p class="page-subtitle">Paste it once, then compare it with any job description.</p>
+    </div>
+</header>
+
+<div class="cv-layout">
+    <section class="cv-card" aria-labelledby="cv-heading">
+        <h2 id="cv-heading" class="h5">CV text</h2>
+        {% if read_only %}
+            <p class="cv-note">This demo account uses a fictional sample CV, so it cannot be changed. Create your own account to use your CV.</p>
+            <pre class="cv-preview">{{ cv_text }}</pre>
+        {% else %}
+            <form method="post">
+                {% csrf_token %}
+                <label class="visually-hidden" for="cv-text">CV text</label>
+                <textarea class="form-control cv-textarea" id="cv-text" name="cv_text" rows="18" maxlength="{{ max_characters }}" placeholder="Paste the text of your CV: experience, education, skills, and projects.">{{ cv_text }}</textarea>
+                {% if error %}<div class="text-danger small mt-2" role="alert">{{ error }}</div>{% endif %}
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button class="btn btn-brand" type="submit" name="action" value="save">{% if cv %}Save changes{% else %}Save CV{% endif %}</button>
+                    {% if cv %}
+                        <button class="btn btn-outline-danger" type="submit" name="action" value="delete" formnovalidate onclick="return confirm('Delete your CV and every comparison made from it?');">Delete CV</button>
+                    {% endif %}
+                </div>
+                {% if cv %}<p class="cv-note mt-2 mb-0">Last saved {{ cv.updated_at|date:"j M Y, H:i" }}.</p>{% endif %}
+            </form>
+        {% endif %}
+    </section>
+
+    <aside class="cv-card cv-privacy" aria-labelledby="privacy-heading">
+        <h2 id="privacy-heading" class="h6">How your CV is used</h2>
+        <ul>
+            <li>It is stored in this app’s database, linked to your account only.</li>
+            <li>When you click <strong>Compare with my CV</strong> on an application, it is sent to the AI provider together with that job description.</li>
+            <li>Leave out your phone number, address, and other contact details. The comparison does not need them.</li>
+            <li>Deleting your CV also deletes every comparison made from it.</li>
+        </ul>
+        <h2 class="h6 mt-3">How comparisons stay honest</h2>
+        <p>For each requirement the AI says you meet, it must quote the line of your CV that shows it. The app checks every quote against your CV and drops any it cannot find, so it never credits you with experience you have not written down.</p>
+    </aside>
+</div>
+{% endblock %}

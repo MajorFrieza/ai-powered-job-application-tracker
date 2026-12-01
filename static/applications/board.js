@@ -96,7 +96,24 @@
             if (!window.confirm('Delete this application?')) event.preventDefault();
         });
         deleteItem.append(deleteForm);
-        menu.append(editItem, deleteItem);
+        // "Move to" options: the same move as dragging, for keyboard and touch users.
+        const moveItems = columns.map((targetColumn) => {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.className = 'dropdown-item';
+            button.type = 'button';
+            button.textContent = `Move to ${targetColumn.dataset.status}`;
+            button.addEventListener('click', () => moveCard(card, targetColumn));
+            item.append(button);
+            item.dataset.moveTo = targetColumn.dataset.status;
+            return item;
+        });
+        const divider = document.createElement('li');
+        divider.innerHTML = '<hr class="dropdown-divider">';
+        menu.append(...moveItems, divider, editItem, deleteItem);
+        menuButton.addEventListener('show.bs.dropdown', () => {
+            for (const item of moveItems) item.hidden = item.dataset.moveTo === card.dataset.status;
+        });
         dropdown.append(menuButton, menu);
         companyRow.append(mark, company, dropdown);
 
@@ -158,7 +175,11 @@
             if (!response.ok) {
                 throw new Error(result.detail || `Could not load applications (HTTP ${response.status}).`);
             }
-            for (const column of columns) column.querySelector('[data-cards]').replaceChildren();
+            for (const column of columns) {
+                const cards = column.querySelector('[data-cards]');
+                cards.replaceChildren();
+                cards.removeAttribute('aria-busy');
+            }
             for (const application of result) {
                 const column = columns.find((item) => item.dataset.status === application.status);
                 if (column) column.querySelector('[data-cards]').append(createCard(application));
@@ -175,6 +196,7 @@
             refreshView();
             message.className = 'alert d-none';
         } catch (error) {
+            for (const loading of board.querySelectorAll('.board-loading')) loading.textContent = 'Could not load';
             showMessage(`${error.message} Check your MongoDB connection and try again.`);
         }
     };
@@ -187,44 +209,50 @@
         column.addEventListener('dragleave', (event) => {
             if (!column.contains(event.relatedTarget)) column.classList.remove('is-drop-target');
         });
-        column.addEventListener('drop', async (event) => {
+        column.addEventListener('drop', (event) => {
             event.preventDefault();
             column.classList.remove('is-drop-target');
             const applicationId = event.dataTransfer.getData('text/plain');
             const card = board.querySelector(`[data-application-id="${CSS.escape(applicationId)}"]`);
-            if (!card || card.closest('.board-column') === column) return;
-            const previousCards = card.parentElement;
-            try {
-                const response = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/status/`, {
-                    method: 'PATCH',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': getCsrfToken(),
-                    },
-                    body: JSON.stringify({ status: column.dataset.status }),
-                });
-                const result = await response.json();
-                if (!response.ok) {
-                    throw new Error(result.detail || `Could not move application (HTTP ${response.status}).`);
-                }
-
-                column.querySelector('[data-cards] > p')?.remove();
-                column.querySelector('[data-cards]').append(card);
-                card.dataset.status = result.status;
-                if (!previousCards.querySelector('.application-card')) {
-                    const empty = document.createElement('p');
-                    empty.className = 'text-secondary small text-center py-3 mb-0';
-                    empty.textContent = 'No applications';
-                    previousCards.append(empty);
-                }
-                updateCounts();
-                refreshView();
-                message.className = 'alert d-none';
-            } catch (error) {
-                showMessage(`${error.message} The card was left in its previous column.`);
-            }
+            if (card) moveCard(card, column);
         });
+    }
+
+    async function moveCard(card, column) {
+        if (card.closest('.board-column') === column) return;
+        const applicationId = card.dataset.applicationId;
+        const previousCards = card.parentElement;
+        try {
+            const response = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/status/`, {
+                method: 'PATCH',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrfToken(),
+                },
+                body: JSON.stringify({ status: column.dataset.status }),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.detail || `Could not move application (HTTP ${response.status}).`);
+            }
+
+            column.querySelector('[data-cards] > p')?.remove();
+            column.querySelector('[data-cards]').append(card);
+            card.dataset.status = result.status;
+            if (!previousCards.querySelector('.application-card')) {
+                const empty = document.createElement('p');
+                empty.className = 'text-secondary small text-center py-3 mb-0';
+                empty.textContent = 'No applications';
+                previousCards.append(empty);
+            }
+            updateCounts();
+            refreshView();
+            message.className = 'alert d-none';
+            card.querySelector('.card-menu')?.focus();
+        } catch (error) {
+            showMessage(`${error.message} The card was left in its previous column.`);
+        }
     }
 
     board.addEventListener('click', (event) => {

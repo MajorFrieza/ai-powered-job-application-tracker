@@ -28,6 +28,18 @@
         </form>
         {% if application_id %}
             <hr class="my-4">
+            <section aria-labelledby="history-heading">
+                <h2 class="h5" id="history-heading">Status history</h2>
+                <ol class="status-timeline">
+                    {% for step in timeline %}
+                        <li>
+                            <span class="status-pill" data-status="{{ step.status }}">{{ step.status }}</span>
+                            <span class="timeline-date">{% if step.date %}{{ step.date|date:"j M Y" }}{% endif %}{% if step.note %}{% if step.date %} · {% endif %}{{ step.note }}{% endif %}</span>
+                        </li>
+                    {% endfor %}
+                </ol>
+            </section>
+            <hr class="my-4">
             <section aria-labelledby="analysis-heading">
                 <h2 class="h5" id="analysis-heading">Job description analysis</h2>
                 <p class="text-secondary small">Paste the description above, then analyze it. The summary is written by an AI model and saved with this application. Check it against the original posting.</p>
@@ -59,7 +71,10 @@
                 </div>
             </section>
             {% load static %}
+            <hr class="my-4">
+            {% include "applications/_cv_match.html" %}
             <script src="{% static 'applications/analyze.js' %}" defer></script>
+            <script src="{% static 'applications/cv-match.js' %}" defer></script>
         {% endif %}
     </div>
 </div>

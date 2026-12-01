@@ -10,12 +10,19 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone as django_timezone
 
+from applications.history import history_entry
+
 from .models import owner_key_for
+
+
+def _noon_utc(day):
+    return datetime(day.year, day.month, day.day, 4, 0, tzinfo=timezone.utc)  # Noon in Malaysia.
 
 
 SAMPLE_APPLICATIONS = [
     {
         'company': 'Brightwater Analytics',
+        'status_changes': [('Interview', 6)],
         'role': 'Junior Data Analyst',
         'location': 'Kuala Lumpur, Malaysia',
         'job_type': 'Full-time',
@@ -38,6 +45,7 @@ SAMPLE_APPLICATIONS = [
     },
     {
         'company': 'Kestrel Health',
+        'status_changes': [],
         'role': 'Software Engineer Intern',
         'location': 'Remote',
         'job_type': 'Internship',
@@ -58,6 +66,7 @@ SAMPLE_APPLICATIONS = [
     },
     {
         'company': 'Lumen Robotics',
+        'status_changes': [],
         'role': 'Backend Developer',
         'location': 'Penang, Malaysia',
         'job_type': 'Full-time',
@@ -69,6 +78,7 @@ SAMPLE_APPLICATIONS = [
     },
     {
         'company': 'Harbor & Pine Studio',
+        'status_changes': [('Interview', 7), ('Offer', 21)],
         'role': 'Frontend Developer',
         'location': 'Kuching, Sarawak',
         'job_type': 'Contract',
@@ -80,6 +90,7 @@ SAMPLE_APPLICATIONS = [
     },
     {
         'company': 'Quillstack',
+        'status_changes': [('Interview', 5), ('Rejected', 13)],
         'role': 'QA Engineer',
         'location': 'Singapore',
         'job_type': 'Full-time',
@@ -91,6 +102,7 @@ SAMPLE_APPLICATIONS = [
     },
     {
         'company': 'Tidewater Logistics',
+        'status_changes': [],
         'role': 'IT Support Specialist',
         'location': 'Johor Bahru, Malaysia',
         'job_type': 'Full-time',
@@ -101,6 +113,30 @@ SAMPLE_APPLICATIONS = [
         'job_description': '',
     },
 ]
+
+
+# A fictional CV for the demo account. It matches some requirements of the sample jobs and
+# misses others, so a comparison shows both.
+SAMPLE_CV = """Nur Aisyah Binti Kamal (fictional sample)
+Junior data and software developer
+
+Education
+Bachelor of Computer Science (Software Engineering), 2025
+
+Experience
+Data Intern, Riverbend Retail (fictional), Jan 2025 to Jun 2025
+- Wrote SQL queries with joins and window functions to build weekly sales reports.
+- Cleaned and merged sales data from three sources using Python and pandas.
+- Built two Excel dashboards that the store managers used in weekly meetings.
+
+Final year project: Clinic queue app
+- Built a Django web app with a PostgreSQL database for a university clinic.
+- Wrote unit tests for the booking logic and used Git for version control.
+
+Skills
+SQL, Python (pandas), Excel, Django, Git, HTML and CSS
+Languages: English (fluent), Malay (native)
+"""
 
 
 def get_demo_user():
@@ -118,7 +154,6 @@ def reset_demo_account(collection):
     user = get_demo_user()
     owner_id = owner_key_for(user)
     today = django_timezone.localdate()
-    now = datetime.now(timezone.utc)
 
     documents = []
     for sample in SAMPLE_APPLICATIONS:
@@ -128,7 +163,10 @@ def reset_demo_account(collection):
             if sample['deadline_in_days'] is not None
             else None
         )
-        updated = now - timedelta(days=min(sample['applied_days_ago'], 3))
+        history = [history_entry('Applied', _noon_utc(applied), 'created')]
+        for status, days_after in sample['status_changes']:
+            history.append(history_entry(status, _noon_utc(applied + timedelta(days=days_after)), 'changed'))
+        updated = history[-1]['changed_at'] if len(history) > 1 else _noon_utc(applied)
         documents.append({
             'company': sample['company'],
             'role': sample['role'],
@@ -142,10 +180,16 @@ def reset_demo_account(collection):
             'deadline_date': deadline,
             'status': sample['status'],
             'owner_id': owner_id,
-            'created_at': updated,
+            'status_history': history,
+            'created_at': _noon_utc(applied),
             'updated_at': updated,
         })
 
     collection.delete_many({'owner_id': owner_id})
     collection.insert_many(documents)
+    collection.database['profiles'].replace_one(
+        {'owner_id': owner_id},
+        {'owner_id': owner_id, 'cv_text': SAMPLE_CV, 'updated_at': _noon_utc(today)},
+        upsert=True,
+    )
     return len(documents)

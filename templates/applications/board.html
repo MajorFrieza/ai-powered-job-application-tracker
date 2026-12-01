@@ -17,6 +17,14 @@
 
 {% include "applications/_status_summary.html" %}
 
+{% if not total_applications %}
+    <div class="empty-state board-empty">
+        <h2>No applications yet</h2>
+        <p>Add the first job you’ve applied to, or paste a job link and let autofill do the typing.</p>
+        <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">Add your first application</button>
+    </div>
+{% endif %}
+
 <div class="board-toolbar">
     <nav class="view-switch" aria-label="Application view">
         <a class="active" href="{% url 'kanban-board' %}" aria-current="page">▥ &nbsp;Board</a>
@@ -37,7 +45,9 @@
                 <span class="badge rounded-pill" data-count>0</span>
                 <button class="column-add ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal" data-add-status="{{ status }}" aria-label="Add {{ status }} application">+</button>
             </div>
-            <div class="board-column-cards" data-cards aria-label="{{ status }} applications"></div>
+            <div class="board-column-cards" data-cards aria-label="{{ status }} applications" aria-busy="true">
+                <p class="board-loading text-secondary small text-center py-3 mb-0">Loading…</p>
+            </div>
         </section>
     {% endfor %}
 </div>

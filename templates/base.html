@@ -6,7 +6,7 @@
     <title>{% block title %}Job Application Tracker{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
     {% load static %}
-    <link href="{% static 'css/app.css' %}?v=11" rel="stylesheet">
+    <link href="{% static 'css/app.css' %}?v=13" rel="stylesheet">
 </head>
 <body data-today="{{ today_iso }}">
     <nav class="navbar navbar-expand app-navbar">
@@ -22,6 +22,9 @@
                 </a>
                 <a class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
                     <span aria-hidden="true">▧</span> Overview
+                </a>
+                <a class="nav-link {% if request.resolver_match.url_name == 'cv-page' %}active{% endif %}" href="{% url 'cv-page' %}">
+                    <span aria-hidden="true">▤</span> Your CV
                 </a>
             </div>
             {% endif %}
@@ -46,6 +49,11 @@
         </div>
     {% endif %}
     <main class="container-fluid app-container app-main">
+        {% if messages %}
+            <div class="app-messages">
+                {% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} py-2" role="status">{{ message }}</div>{% endfor %}
+            </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
     <footer class="app-footer container-fluid app-container">

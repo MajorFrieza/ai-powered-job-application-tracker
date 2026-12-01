@@ -10,13 +10,16 @@ A portfolio project for organizing a job search. Create an account, keep job app
 - Add, edit, list, and delete job applications.
 - Track applications in Applied, Interview, Offer, and Rejected statuses.
 - Record application deadlines. When a deadline has passed, the application's card, list row, and overview row are tinted and labelled "Deadline passed" (not for rejected applications).
-- Move cards between statuses on the kanban board without reloading.
+- Move cards between statuses on the kanban board by dragging, or with the card's "Move to" menu (keyboard and touch friendly).
+- Keep a status history for each application, shown as a timeline on its edit page.
 - Search, filter, and sort in both the list and the board: filter by status, deadline passed, or deadline within 7 days, and sort by date applied or by deadline (soonest first). The chosen sort order is remembered.
 - Autofill a new application from a job link, or from pasted job text when a site cannot be read. Details come from the job data the page publishes when available; otherwise the AI model locates them and every value is checked against the page text before it is used. The description is copied from the posting, never written by the model, and nothing is saved until the user reviews the form.
 - Record location and job type for each application.
 - Show the company's logo on its card from an optional company website (such as `dhl.com`). The server finds the icon the company's own site publishes, falling back to DuckDuckGo's and Google's icon services, and keeps the company's initial when no real logo exists. Only websites saved on the user's own applications are looked up, results are cached for a week, and SVG images are never served.
 - Analyze a job description for a short summary, required skills, skills to highlight, and things to note. The summary is limited to about a quarter of the description's length, and each saved analysis records the model that produced it and when.
-- View a dashboard with application counts by status.
+- View an overview with counts by status and progress numbers: response rate, share that reached interview, average days to first reply, and applications in the last 30 days.
+- Compare a saved CV with any job description: a short fit summary, the requirements the CV shows (each backed by a quote from the CV, checked by the server), and the requirements it does not show.
+- Export all applications as a CSV file.
 - Try the app without signing up: an optional shared demo account with fictional sample data, reset on every start.
 - Keep each user's application data scoped to their account.
 
@@ -24,7 +27,7 @@ A portfolio project for organizing a job search. Create an account, keep job app
 
 Taken from the demo account, which contains fictional sample data.
 
-**Overview.** Counts by status, and the latest applications. An application whose deadline has passed is shown in red.
+**Overview.** Counts by status, progress numbers, and the latest applications. An application whose deadline has passed is shown in red.
 
 ![Overview page with status counts and latest applications](docs/screenshots/dashboard.png)
 
@@ -43,6 +46,10 @@ Taken from the demo account, which contains fictional sample data.
 **AI analysis.** A short summary, required skills, skills to highlight, and things to note, labelled with the model that wrote it.
 
 ![Job description analysis with summary, skills, and things to note](docs/screenshots/analysis.png)
+
+**CV match.** Every requirement the CV is said to meet comes with a quote from the CV, which the server checks before showing it.
+
+![CV match with fit summary, quoted evidence, and missing requirements](docs/screenshots/cv-match.png)
 
 ## Technology stack
 
@@ -173,6 +180,7 @@ All application API endpoints require the user to be authenticated.
 | `GET` / `PUT` / `DELETE` | `/api/applications/{id}/` | Retrieve, replace, or delete one application |
 | `PATCH` | `/api/applications/{id}/status/` | Update an application's status |
 | `POST` | `/api/applications/{id}/analyze/` | Analyze and save a job description |
+| `POST` | `/api/applications/{id}/cv-match/` | Compare the user's saved CV with the job description and save the result (20 per hour) |
 | `POST` | `/api/applications/autofill/` | Read a job link or pasted text and return form values (saves nothing; limited to 30 requests per hour) |
 
 ## Technical decisions
@@ -183,6 +191,9 @@ All application API endpoints require the user to be authenticated.
 - **AI calls stay on the server:** The browser sends a job description to Django; Django reads the secret API key from the environment, makes one provider request, validates the structured response, and saves the result to MongoDB.
 - **Vanilla JavaScript for the board:** The board uses `fetch` with a CSRF token to request JSON and patch only the status field. No client-side framework or full-page reload is required.
 - **Autofill fetches pages safely:** Fetching a user-supplied URL from the server can be abused to reach internal services. The fetcher allows only http and https on ports 80 and 443, refuses hosts that resolve to any private, loopback, or link-local address, connects to the exact address it checked (so DNS cannot change between the check and the request), re-checks every redirect, and limits time and response size. Sites such as LinkedIn and Indeed usually block automated reading; the app then asks the user to paste the job text.
+- **CV comparisons cannot invent experience:** The model must quote the CV line that supports each requirement it says the CV meets, and the server keeps only quotes that appear in the CV. The CV is stored per user in MongoDB, sent to the AI provider only when the user asks for a comparison, and deleting it also deletes every comparison made from it. The shared demo account uses a fixed, fictional CV that visitors cannot change.
+- **Status history:** Each status change is appended to the application's `status_history` with its time. An application saved directly in a later status records when it was logged, not when the employer replied, so only real changes count towards "days to first reply".
+- **Tests never touch real data:** The test run ignores `MONGODB_URI`, so a missing mock fails instead of reading or writing the real database.
 - **SQLite for Django auth:** This keeps Django's user and session features on its supported ORM path. For hosted demos, SQLite persistence depends on the hosting filesystem; on ephemeral instances, users can be lost after a restart or redeploy. Use a persistent disk or a managed relational database if durable hosted accounts are required.
 
 ## Deployment preparation: Render
@@ -199,4 +210,4 @@ All application API endpoints require the user to be authenticated.
 4. In MongoDB Atlas, allow connections from Render. Render's free tier has no fixed outgoing IP address, so this usually means adding `0.0.0.0/0` under **Network Access**; the database user's password is then the only protection, so keep it long and private.
 5. Deploy and check the Render logs and the service URL. On every start, `seed_demo` recreates the demo account (`DJANGO_DEMO_MODE` is on in `render.yaml`).
 
-The Blueprint generates `DJANGO_SECRET_KEY`. Never commit real keys or URIs to this repository. On Render's free tier the SQLite user database is recreated on every deploy and restart, so accounts other than the demo account are lost; their MongoDB records remain but are no longer linked to any user, and new users never see them. Configure persistent storage or a managed database if durable hosted accounts are required.
+The Blueprint generates `DJANGO_SECRET_KEY`. Never commit real keys or URIs to this repository. On Render's free tier the SQLite user database is recreated on every deploy and restart, so accounts other than the demo account are lost; their MongoDB records remain but are no longer linked to any user, and new users never see them. To keep accounts, create a hosted Postgres database (for example a free one from Neon) and set `DATABASE_URL` to its connection string in Render. Accounts and sessions then live in Postgres, and `migrate` creates its tables during the build. Without `DATABASE_URL`, SQLite is used.

@@ -130,3 +130,27 @@ class DemoAccountTests(TestCase):
         call_command('seed_demo', stdout=StringIO(), stderr=errors)
 
         self.assertIn('Could not reset the demo account', errors.getvalue())
+
+
+class AccountsDatabaseTests(TestCase):
+    def test_sqlite_is_used_without_database_url(self):
+        from pathlib import Path
+
+        from config.database import accounts_database
+
+        database = accounts_database(None, Path('/app'), debug=True)
+
+        self.assertEqual(database['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertEqual(database['NAME'], Path('/app') / 'db.sqlite3')
+
+    def test_postgres_url_is_used_with_encryption_when_hosted(self):
+        from pathlib import Path
+
+        from config.database import accounts_database
+
+        database = accounts_database('postgresql://folio:secret@db.example.com:5432/folio', Path('/app'), debug=False)
+
+        self.assertEqual(database['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(database['HOST'], 'db.example.com')
+        self.assertEqual(database['NAME'], 'folio')
+        self.assertEqual(database['OPTIONS'].get('sslmode'), 'require')

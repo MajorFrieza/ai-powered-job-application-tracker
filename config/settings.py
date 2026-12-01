@@ -11,10 +11,13 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
+
+from .database import accounts_database
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -94,11 +97,9 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# User accounts and sessions. Job applications are stored in MongoDB (see MONGODB_URI).
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': accounts_database(os.environ.get('DATABASE_URL'), BASE_DIR, DEBUG),
 }
 
 
@@ -172,10 +173,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     # Autofill and analysis call paid or rate-limited services, so limit how often each user runs them.
-    'DEFAULT_THROTTLE_RATES': {'autofill': '30/hour', 'analysis': '30/hour'},
+    'DEFAULT_THROTTLE_RATES': {'autofill': '30/hour', 'analysis': '30/hour', 'cv_match': '20/hour'},
 }
 
 MONGODB_URI = os.environ.get('MONGODB_URI')
+if len(sys.argv) > 1 and sys.argv[1] == 'test':
+    # Tests mock the database; never let a forgotten mock reach real data in MongoDB.
+    MONGODB_URI = None
 MONGODB_DATABASE = os.environ.get('MONGODB_DATABASE', 'job_tracker')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.8-flash')

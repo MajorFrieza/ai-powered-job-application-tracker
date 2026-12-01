@@ -18,6 +18,35 @@
 
     {% include "applications/_status_summary.html" %}
 
+    {% if total_applications %}
+    <section class="overview-section" aria-labelledby="progress-heading">
+        <div class="overview-section-heading">
+            <h2 id="progress-heading">Progress</h2>
+        </div>
+        <dl class="progress-stats">
+            <div class="progress-stat">
+                <dt>Response rate</dt>
+                <dd>{{ stats.response_rate }}%</dd>
+                <p>{{ stats.responded }} of {{ stats.total }} heard back</p>
+            </div>
+            <div class="progress-stat">
+                <dt>Reached interview</dt>
+                <dd>{{ stats.interview_rate }}%</dd>
+                <p>{{ stats.interviewed }} of {{ stats.total }} applications</p>
+            </div>
+            <div class="progress-stat">
+                <dt>Days to first reply</dt>
+                <dd>{% if stats.average_reply_days is not None %}{{ stats.average_reply_days }}{% else %}—{% endif %}</dd>
+                <p>{% if stats.reply_sample %}Average of {{ stats.reply_sample }} repl{{ stats.reply_sample|pluralize:"y,ies" }}{% else %}Measured when you change a status{% endif %}</p>
+            </div>
+            <div class="progress-stat">
+                <dt>Applied in the last 30 days</dt>
+                <dd>{{ stats.applied_last_30_days }}</dd>
+                <p>application{{ stats.applied_last_30_days|pluralize }}</p>
+            </div>
+        </dl>
+    </section>
+
     <section class="overview-section" aria-labelledby="snapshot-heading">
         <div class="overview-section-heading">
             <h2 id="snapshot-heading">Search snapshot</h2>
@@ -53,10 +82,15 @@
                 <span class="status-pill" data-status="{{ application.status }}">{{ application.status }}</span>
                 <a href="{% url 'application-edit-page' application_id=application.id %}" aria-label="Edit {{ application.company }}">↗</a>
             </div>
-        {% empty %}
-            <p class="text-secondary py-3">Your latest applications will appear here.</p>
         {% endfor %}
     </section>
+    {% else %}
+    <section class="empty-state welcome-state" aria-labelledby="welcome-heading">
+        <h2 id="welcome-heading">Welcome. Let’s add your first application.</h2>
+        <p>Paste a job link and Folio fills in the company, role, and description for you. Your progress and deadlines will show up here.</p>
+        <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">Add your first application</button>
+    </section>
+    {% endif %}
     {% include "applications/_add_modal.html" %}
     <script src="{% static 'applications/dashboard.js' %}" defer></script>
 {% else %}

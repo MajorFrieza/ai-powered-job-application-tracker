@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
@@ -1145,7 +1147,7 @@ class DeadlinePassedTests(TestCase):
         get_collection.return_value.find.return_value.sort.return_value.limit.return_value = [
             self.application(deadline_date='2026-11-20'),
         ]
-        get_collection.return_value.count_documents.return_value = 0
+        get_collection.return_value.count_documents.return_value = 1
 
         response = self.client.get(reverse('home'))
 
@@ -1376,3 +1378,445 @@ class SortFilterAndTimeZoneTests(TestCase):
         self.assertContains(response, 'data-applied="2026-11-20"')
         self.assertContains(response, 'data-deadline="2026-12-05"')
         self.assertContains(response, 'data-deadline=""')
+
+
+class CsvExportTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @patch('applications.views.get_application_collection')
+    def test_exports_only_the_users_applications_as_csv(self, get_collection):
+        get_collection.return_value.find.return_value.sort.return_value = [{
+            'company': 'Acme, Inc.', 'role': 'Engineer', 'status': 'Interview', 'date_applied': '2026-11-20',
+            'deadline_date': None, 'location': 'Kuching', 'notes': 'Line one\nLine two — café',
+        }]
+
+        response = self.client.get(reverse('application-export-csv'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertIn('attachment; filename="applications-', response['Content-Disposition'])
+        get_collection.return_value.find.assert_called_once_with({'owner_id': owner_key_for(self.user)})
+        text = response.content.decode('utf-8')
+        self.assertTrue(text.startswith('﻿Company,Role,Status,Date applied,Deadline'))
+        rows = list(csv.reader(io.StringIO(text.lstrip('﻿'))))
+        self.assertEqual(rows[1][:4], ['Acme, Inc.', 'Engineer', 'Interview', '2026-11-20'])
+        self.assertEqual(rows[1][-1], 'Line one\nLine two — café')
+
+    def test_formula_cells_are_neutralised(self):
+        from .export import applications_csv
+
+        text = applications_csv([{'company': '=HYPERLINK("http://evil.example")', 'role': '+1', 'notes': '-2', 'location': '@x'}])
+        row = list(csv.reader(io.StringIO(text.lstrip('﻿'))))[1]
+
+        self.assertEqual(row[0], '\'=HYPERLINK("http://evil.example")')
+        self.assertEqual(row[1], "'+1")
+        self.assertEqual(row[5], "'@x")
+        self.assertEqual(row[-1], "'-2")
+
+    def test_export_requires_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse('application-export-csv')).status_code, 302)
+
+
+class EmptyStateTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @patch('applications.views.get_application_collection')
+    def test_new_user_sees_welcome_instead_of_empty_charts(self, get_collection):
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('home'))
+
+        self.assertContains(response, 'Let’s add your first application.')
+        self.assertNotContains(response, 'Search snapshot')
+        self.assertNotContains(response, 'Response rate')
+
+    @patch('applications.views.get_application_collection')
+    def test_board_shows_loading_state_and_empty_message(self, get_collection):
+        get_collection.return_value.count_documents.return_value = 0
+
+        response = self.client.get(reverse('kanban-board'))
+
+        self.assertContains(response, 'class="board-loading', count=4)
+        self.assertContains(response, 'No applications yet')
+
+
+class StatusHistoryTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @patch('applications.views.get_application_collection')
+    def test_new_application_starts_its_history(self, get_collection):
+        get_collection.return_value.insert_one.return_value.inserted_id = ObjectId()
+
+        self.client.post(reverse('application-list'), {'company': 'Acme', 'role': 'Engineer', 'status': 'Interview'},
+                         content_type='application/json')
+
+        history = get_collection.return_value.insert_one.call_args.args[0]['status_history']
+        self.assertEqual([(entry['status'], entry['source']) for entry in history], [('Interview', 'created')])
+
+    @patch('applications.views.get_application_collection')
+    def test_status_change_is_recorded(self, get_collection):
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id, 'owner_id': owner_key_for(self.user), 'company': 'Acme', 'role': 'Engineer',
+            'date_applied': '2026-11-01', 'status': 'Applied',
+        }
+
+        self.client.patch(reverse('application-status', args=[application_id]), {'status': 'Interview'},
+                          content_type='application/json')
+
+        command = get_collection.return_value.update_one.call_args.args[1]
+        self.assertEqual(command['$set']['status'], 'Interview')
+        self.assertEqual(command['$push']['status_history']['status'], 'Interview')
+        self.assertEqual(command['$push']['status_history']['source'], 'changed')
+
+    @patch('applications.views.get_application_collection')
+    def test_unchanged_status_adds_no_history(self, get_collection):
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id, 'owner_id': owner_key_for(self.user), 'company': 'Acme', 'role': 'Engineer',
+            'date_applied': '2026-11-01', 'status': 'Applied',
+        }
+
+        self.client.patch(reverse('application-status', args=[application_id]), {'status': 'Applied'},
+                          content_type='application/json')
+
+        self.assertNotIn('$push', get_collection.return_value.update_one.call_args.args[1])
+
+    @patch('applications.views.get_application_collection')
+    def test_edit_page_status_change_is_recorded(self, get_collection):
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id, 'owner_id': owner_key_for(self.user), 'company': 'Acme', 'role': 'Engineer',
+            'date_applied': '2026-11-01', 'status': 'Interview', 'job_description': '',
+        }
+
+        self.client.post(reverse('application-edit-page', args=[application_id]), {
+            'company': 'Acme', 'role': 'Engineer', 'date_applied': '2026-11-01', 'status': 'Offer',
+        })
+
+        command = get_collection.return_value.update_one.call_args.args[1]
+        self.assertEqual(command['$push']['status_history']['status'], 'Offer')
+
+    def test_timeline_starts_with_the_date_applied(self):
+        from .history import timeline
+
+        steps = timeline({
+            'date_applied': '2026-11-01', 'status': 'Offer',
+            'status_history': [
+                {'status': 'Applied', 'changed_at': datetime(2026, 11, 3, tzinfo=timezone.utc), 'source': 'created'},
+                {'status': 'Interview', 'changed_at': datetime(2026, 11, 10, 2, 0, tzinfo=timezone.utc), 'source': 'changed'},
+                {'status': 'Offer', 'changed_at': datetime(2026, 11, 20, 20, 0, tzinfo=timezone.utc), 'source': 'changed'},
+            ],
+        })
+
+        self.assertEqual([(step['status'], step['date']) for step in steps], [
+            ('Applied', date(2026, 11, 1)),
+            ('Interview', date(2026, 11, 10)),
+            ('Offer', date(2026, 11, 21)),  # 20:00 UTC is the next morning in Malaysia.
+        ])
+
+    def test_timeline_of_older_application_does_not_invent_dates(self):
+        from .history import timeline
+
+        steps = timeline({'date_applied': '2026-10-01', 'status': 'Interview'})
+
+        self.assertEqual(steps[-1], {'status': 'Interview', 'date': None, 'note': 'date not recorded'})
+
+    @patch('applications.views.get_application_collection')
+    def test_edit_page_shows_history(self, get_collection):
+        application_id = ObjectId()
+        get_collection.return_value.find_one.return_value = {
+            '_id': application_id, 'owner_id': owner_key_for(self.user), 'company': 'Acme', 'role': 'Engineer',
+            'date_applied': '2026-11-01', 'status': 'Interview',
+            'status_history': [
+                {'status': 'Applied', 'changed_at': datetime(2026, 11, 1, 4, tzinfo=timezone.utc), 'source': 'created'},
+                {'status': 'Interview', 'changed_at': datetime(2026, 11, 9, 4, tzinfo=timezone.utc), 'source': 'changed'},
+            ],
+        }
+
+        response = self.client.get(reverse('application-edit-page', args=[application_id]))
+
+        self.assertContains(response, 'Status history')
+        self.assertContains(response, '9 Nov 2026')
+
+
+class ProgressStatsTests(TestCase):
+    today = date(2026, 12, 1)
+
+    def entry(self, status, day, source='changed'):
+        return {'status': status, 'changed_at': datetime(2026, 11, day, 4, tzinfo=timezone.utc), 'source': source}
+
+    def test_rates_reply_time_and_recent_count(self):
+        from .history import progress_stats
+
+        stats = progress_stats([
+            {'status': 'Interview', 'date_applied': '2026-11-01',
+             'status_history': [self.entry('Applied', 1, 'created'), self.entry('Interview', 5)]},
+            {'status': 'Rejected', 'date_applied': '2026-11-02',
+             'status_history': [self.entry('Applied', 2, 'created'), self.entry('Interview', 6), self.entry('Rejected', 20)]},
+            {'status': 'Rejected', 'date_applied': '2026-10-01',
+             'status_history': [self.entry('Rejected', 3, 'created')]},
+            {'status': 'Applied', 'date_applied': '2026-11-25'},
+        ], self.today)
+
+        self.assertEqual(stats['total'], 4)
+        self.assertEqual(stats['response_rate'], 75)
+        self.assertEqual(stats['interview_rate'], 50)  # The rejected one had an interview first.
+        self.assertEqual(stats['average_reply_days'], 4)  # Logged-as-rejected one has no reply date.
+        self.assertEqual(stats['reply_sample'], 2)
+        self.assertEqual(stats['applied_last_30_days'], 2)  # 2 Nov to 1 Dec; 1 Nov is 30 days ago.
+
+    def test_no_applications_gives_no_rates(self):
+        from .history import progress_stats
+
+        stats = progress_stats([], self.today)
+
+        self.assertIsNone(stats['response_rate'])
+        self.assertIsNone(stats['average_reply_days'])
+
+    @patch('applications.views.get_application_collection')
+    def test_overview_shows_progress(self, get_collection):
+        user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(user)
+        get_collection.return_value.count_documents.return_value = 1
+        recent = MagicMock()
+        recent.sort.return_value.limit.return_value = []
+        get_collection.return_value.find.side_effect = [recent, [
+            {'status': 'Interview', 'date_applied': '2026-11-01',
+             'status_history': [self.entry('Applied', 1, 'created'), self.entry('Interview', 8)]},
+        ]]
+
+        response = self.client.get(reverse('home'))
+
+        self.assertContains(response, 'Response rate')
+        self.assertContains(response, '<dd>100%</dd>', count=2)
+        self.assertContains(response, '<dd>7</dd>')
+        self.assertContains(response, 'Average of 1 reply')
+
+
+SAMPLE_CV_TEXT = (
+    'Data Intern at Riverbend Retail.\n'
+    '- Wrote SQL queries with joins and window functions to build weekly sales reports.\n'
+    'Skills: SQL, Python (pandas), Excel'
+)
+
+
+class CvPageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+
+    @patch('applications.views.get_cv', return_value=None)
+    def test_page_explains_how_the_cv_is_used(self, _get_cv):
+        response = self.client.get(reverse('cv-page'))
+
+        self.assertContains(response, 'sent to the AI provider')
+        self.assertContains(response, 'Deleting your CV also deletes every comparison')
+        self.assertContains(response, 'name="cv_text"')
+
+    @patch('applications.views.save_cv')
+    @patch('applications.views.get_cv', return_value=None)
+    def test_saves_cv_for_the_user(self, _get_cv, save_cv):
+        response = self.client.post(reverse('cv-page'), {'action': 'save', 'cv_text': '  My CV text  '})
+
+        self.assertRedirects(response, reverse('cv-page'), fetch_redirect_response=False)
+        save_cv.assert_called_once_with(owner_key_for(self.user), 'My CV text')
+
+    @patch('applications.views.save_cv')
+    @patch('applications.views.get_cv', return_value=None)
+    def test_rejects_empty_and_oversized_cv(self, _get_cv, save_cv):
+        self.assertContains(self.client.post(reverse('cv-page'), {'action': 'save', 'cv_text': '  '}),
+                            'Paste your CV text before saving.')
+        self.assertContains(self.client.post(reverse('cv-page'), {'action': 'save', 'cv_text': 'x' * 20_001}),
+                            'Your CV is too long.')
+        save_cv.assert_not_called()
+
+    @patch('applications.views.delete_cv')
+    def test_delete_removes_cv(self, delete_cv):
+        self.client.post(reverse('cv-page'), {'action': 'delete'})
+
+        delete_cv.assert_called_once_with(owner_key_for(self.user))
+
+    @override_settings(DEMO_MODE=True, DEMO_USERNAME='applicant')
+    @patch('applications.views.save_cv')
+    @patch('applications.views.delete_cv')
+    @patch('applications.views.get_cv', return_value={'cv_text': 'Sample CV'})
+    def test_demo_cv_cannot_be_changed(self, _get_cv, delete_cv, save_cv):
+        self.client.post(reverse('cv-page'), {'action': 'save', 'cv_text': 'A real person\'s CV'})
+        self.client.post(reverse('cv-page'), {'action': 'delete'})
+        response = self.client.get(reverse('cv-page'))
+
+        save_cv.assert_not_called()
+        delete_cv.assert_not_called()
+        self.assertContains(response, 'fictional sample CV')
+        self.assertNotContains(response, 'name="cv_text"')
+
+    def test_requires_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse('cv-page')).status_code, 302)
+
+
+class CvStorageTests(TestCase):
+    @patch('applications.cv.get_application_collection')
+    @patch('applications.cv.get_profile_collection')
+    def test_deleting_cv_also_deletes_comparisons(self, profiles, applications):
+        from .cv import delete_cv
+
+        delete_cv('owner-1')
+
+        profiles.return_value.delete_one.assert_called_once_with({'owner_id': 'owner-1'})
+        applications.return_value.update_many.assert_called_once_with(
+            {'owner_id': 'owner-1', 'cv_match': {'$exists': True}}, {'$unset': {'cv_match': ''}},
+        )
+
+    def test_unsupported_evidence_is_dropped(self):
+        from .cv import verified_match
+
+        result = verified_match(SAMPLE_CV_TEXT, {
+            'fit_summary': 'Good fit.',
+            'matched': [
+                {'requirement': 'SQL', 'evidence': 'Wrote SQL queries with joins and   window functions'},
+                {'requirement': 'Power BI', 'evidence': 'Built Power BI dashboards for executives'},
+            ],
+            'missing': ['Power BI'],
+            'model': 'test-model',
+        })
+
+        self.assertEqual([item['requirement'] for item in result['matched']], ['SQL'])
+        self.assertEqual(result['dropped'], 1)
+
+    def test_fingerprint_changes_with_the_cv(self):
+        from .cv import fingerprint
+
+        self.assertEqual(fingerprint('My CV '), fingerprint('My CV'))
+        self.assertNotEqual(fingerprint('My CV'), fingerprint('My new CV'))
+
+
+class CvMatchApiTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='applicant', password='StrongPassword!42')
+        self.client.force_login(self.user)
+        self.application_id = ObjectId()
+        self.document = {
+            '_id': self.application_id, 'owner_id': owner_key_for(self.user), 'company': 'Acme',
+            'role': 'Analyst', 'date_applied': '2026-11-01', 'status': 'Applied',
+            'job_description': 'We need SQL and Power BI.',
+        }
+
+    def post(self):
+        return self.client.post(reverse('application-cv-match', args=[self.application_id]))
+
+    @patch('applications.views.get_cv', return_value=None)
+    @patch('applications.views.get_application_collection')
+    def test_requires_a_saved_cv(self, get_collection, _get_cv):
+        get_collection.return_value.find_one.return_value = self.document
+
+        response = self.post()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Add your CV first', response.json()['detail'])
+
+    @patch('applications.views.match_cv')
+    @patch('applications.views.get_cv', return_value={'cv_text': SAMPLE_CV_TEXT})
+    @patch('applications.views.get_application_collection')
+    def test_requires_a_job_description(self, get_collection, _get_cv, match_cv):
+        get_collection.return_value.find_one.return_value = {**self.document, 'job_description': ''}
+
+        response = self.post()
+
+        self.assertEqual(response.status_code, 400)
+        match_cv.assert_not_called()
+
+    @patch('applications.views.match_cv')
+    @patch('applications.views.get_cv', return_value={'cv_text': SAMPLE_CV_TEXT})
+    @patch('applications.views.get_application_collection')
+    def test_saves_verified_comparison(self, get_collection, _get_cv, match_cv):
+        get_collection.return_value.find_one.return_value = self.document
+        match_cv.return_value = {
+            'fit_summary': 'Strong on SQL; no Power BI.',
+            'matched': [
+                {'requirement': 'SQL', 'evidence': 'Skills: SQL, Python (pandas), Excel'},
+                {'requirement': 'Power BI', 'evidence': 'Expert in Power BI'},
+            ],
+            'missing': ['Power BI'],
+            'model': 'test-model',
+        }
+
+        response = self.post()
+
+        self.assertEqual(response.status_code, 200)
+        match_cv.assert_called_once_with(SAMPLE_CV_TEXT, 'We need SQL and Power BI.')
+        saved = get_collection.return_value.update_one.call_args.args[1]['$set']['cv_match']
+        self.assertEqual([item['requirement'] for item in saved['matched']], ['SQL'])
+        self.assertEqual(saved['dropped'], 1)
+        self.assertEqual(saved['model'], 'test-model')
+        self.assertIn('cv_fingerprint', saved)
+        self.assertEqual(response.json()['cv_match']['matched'][0]['requirement'], 'SQL')
+
+    @patch('applications.views.get_cv', return_value={'cv_text': SAMPLE_CV_TEXT})
+    @patch('applications.views.get_application_collection')
+    def test_cannot_compare_another_users_application(self, get_collection, _get_cv):
+        get_collection.return_value.find_one.return_value = None
+
+        self.assertEqual(self.post().status_code, 404)
+
+    @patch('applications.views.get_cv')
+    @patch('applications.views.get_application_collection')
+    def test_edit_page_flags_comparison_from_an_older_cv(self, get_collection, get_cv):
+        from .cv import fingerprint
+
+        get_cv.return_value = {'cv_text': 'My updated CV'}
+        get_collection.return_value.find_one.return_value = {**self.document, 'cv_match': {
+            'fit_summary': 'Fair fit.', 'matched': [{'requirement': 'SQL', 'evidence': 'SQL'}],
+            'missing': [], 'model': 'test-model', 'cv_fingerprint': fingerprint('My old CV'),
+        }}
+
+        response = self.client.get(reverse('application-edit-page', args=[self.application_id]))
+
+        self.assertContains(response, 'Your CV has changed since this comparison.')
+        self.assertContains(response, 'Compare again')
+
+    @patch('applications.views.get_cv', return_value=None)
+    @patch('applications.views.get_application_collection')
+    def test_changing_job_description_clears_comparison(self, get_collection, _get_cv):
+        get_collection.return_value.find_one.return_value = self.document
+
+        self.client.post(reverse('application-edit-page', args=[self.application_id]), {
+            'company': 'Acme', 'role': 'Analyst', 'date_applied': '2026-11-01', 'status': 'Applied',
+            'job_description': 'A different description.',
+        })
+
+        update = get_collection.return_value.update_one.call_args.args[1]['$set']
+        self.assertIsNone(update['cv_match'])
+        self.assertIsNone(update['ai_analysis'])
+
+
+@override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model', GEMINI_FALLBACK_MODEL='')
+class MatchCvServiceTests(TestCase):
+    @patch('applications.ai_service.genai.Client')
+    def test_sends_cv_and_job_and_limits_summary(self, gemini_client):
+        from .ai_service import CV_FIT_SUMMARY_WORDS, match_cv
+
+        gemini_client.return_value.models.generate_content.return_value = SimpleNamespace(text=json.dumps({
+            'fit_summary': ' '.join(['word'] * 80) + '.',
+            'matched': [{'requirement': 'SQL', 'evidence': 'SQL'}, {'requirement': '', 'evidence': 'x'}],
+            'missing': ['Power BI', 42],
+        }))
+
+        result = match_cv('My CV mentions SQL', 'Job needs SQL and Power BI')
+
+        call = gemini_client.return_value.models.generate_content.call_args.kwargs
+        self.assertIn('My CV mentions SQL', call['contents'])
+        self.assertIn('Job needs SQL and Power BI', call['contents'])
+        self.assertIn('exact quote from the CV', call['config'].system_instruction)
+        self.assertLessEqual(len(result['fit_summary'].split()), CV_FIT_SUMMARY_WORDS)
+        self.assertEqual(result['matched'], [{'requirement': 'SQL', 'evidence': 'SQL'}])
+        self.assertEqual(result['missing'], ['Power BI'])
+        self.assertEqual(result['model'], 'test-model')

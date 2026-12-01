@@ -21,6 +21,8 @@ services:
         sync: false
       - key: MONGODB_URI
         sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: MONGODB_DATABASE
         value: job_tracker
       - key: GEMINI_API_KEY
