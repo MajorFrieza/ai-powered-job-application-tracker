@@ -18,6 +18,16 @@
     };
     const dueSoonLimit = addDays(today, DUE_SOON_DAYS);
 
+    // "2026-11-20" -> "20 Nov" (with the year when it is not this year).
+    const formatDate = (isoDate) => {
+        if (!isoDate) return '';
+        const date = new Date(`${isoDate}T00:00:00Z`);
+        if (Number.isNaN(date.getTime())) return isoDate;
+        const options = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+        if (isoDate.slice(0, 4) !== today.slice(0, 4)) options.year = 'numeric';
+        return date.toLocaleDateString('en-GB', options);
+    };
+
     // A passed deadline no longer matters once the application has been rejected.
     const isDeadlinePassed = (item) => Boolean(
         item.dataset.deadline && item.dataset.deadline < today && item.dataset.status !== 'Rejected',
@@ -56,7 +66,8 @@
         const tag = item.querySelector('[data-deadline-tag]');
         if (tag) {
             tag.classList.toggle('deadline-expired', passed);
-            tag.textContent = passed ? `Deadline passed · ${item.dataset.deadline}` : `Deadline ${item.dataset.deadline}`;
+            const day = formatDate(item.dataset.deadline);
+            tag.textContent = passed ? `Deadline passed · ${day}` : `Due ${day}`;
         }
     };
 
@@ -109,6 +120,6 @@
     filter?.addEventListener('change', apply);
 
     // board.js and status-select.js call this after cards load or an application moves.
-    window.folioFilters = { apply };
+    window.folioFilters = { apply, formatDate };
     apply();
 })();

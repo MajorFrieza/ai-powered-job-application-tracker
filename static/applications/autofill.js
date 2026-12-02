@@ -8,11 +8,6 @@
         deadline_date: 'application deadline',
         job_description: 'job description',
     };
-    const SOURCE_LABELS = {
-        structured_data: 'the job data published on the page',
-        page_text: 'the page text (read by AI and checked against the page)',
-        pasted_text: 'your pasted text (read by AI and checked against the text)',
-    };
 
     const listText = (items) => {
         if (items.length <= 1) return items.join('');
@@ -49,7 +44,7 @@
         const markField = (field) => {
             const note = document.createElement('div');
             note.className = 'autofill-mark';
-            note.textContent = 'Autofilled from the posting';
+            note.textContent = 'Autofilled';
             field.after(note);
             const remove = () => note.remove();
             field.addEventListener('input', remove, { once: true });
@@ -95,11 +90,9 @@
                     }
                 }
                 const missing = data.missing || [];
-                let message = filled.length
-                    ? `Filled ${listText(filled)} from ${SOURCE_LABELS[data.source] || 'the posting'}.`
-                    : 'Nothing could be filled.';
-                if (missing.length) message += ` Not found: ${listText(missing)}. Fill these in yourself if needed.`;
-                showStatus(`${message} Review everything before saving.`);
+                let message = filled.length ? `Filled ${listText(filled)}.` : 'Nothing could be filled.';
+                if (missing.length) message += ` Not found: ${listText(missing)}.`;
+                showStatus(`${message} Check before saving.`);
             } catch (error) {
                 showStatus(error.message, true);
             } finally {
@@ -117,7 +110,7 @@
                 return;
             }
             if (!linkInput.checkValidity()) {
-                showStatus('That does not look like a full link. It should start with https://', true);
+                showStatus('Enter a full link starting with https://', true);
                 linkInput.focus();
                 return;
             }

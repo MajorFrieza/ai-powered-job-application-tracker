@@ -1,0 +1,1 @@
+<span class="company-mark" aria-hidden="true">{{ application.company|first|upper }}{% if application.company_website %}<img class="company-logo" src="{% url 'company-logo' domain=application.company_website %}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded')" onerror="this.remove()">{% endif %}</span>

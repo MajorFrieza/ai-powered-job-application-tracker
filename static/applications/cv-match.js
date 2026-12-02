@@ -30,7 +30,7 @@
                 add(entry, 'q', item.evidence);
             }
         } else {
-            add(box, 'p', 'None of the job’s requirements could be matched to a line in your CV.');
+            add(box, 'p', 'None found.');
         }
 
         add(box, 'h3', 'Not shown in your CV');
@@ -38,7 +38,7 @@
             const list = add(box, 'ul');
             for (const item of match.missing) add(list, 'li', item);
         } else {
-            add(box, 'p', 'No important gaps found.');
+            add(box, 'p', 'No gaps found.');
         }
 
         const when = match.matched_at
@@ -51,8 +51,8 @@
             box,
             'p',
             `AI-generated${match.model ? ` by ${match.model}` : ''}${when ? ` on ${when}` : ''}. `
-                + `Every “shown in your CV” item is checked against a quote from your CV.${dropped}`,
-            'analysis-attribution mb-0',
+                + `Each match is checked against a quote from your CV.${dropped}`,
+            'analysis-attribution',
         );
         result.replaceChildren(box);
     };

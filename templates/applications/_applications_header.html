@@ -1,0 +1,15 @@
+{% load ui %}
+<header class="page-header">
+    <h1>Applications</h1>
+    <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">{% icon 'plus' %}Add application</button>
+</header>
+
+<div class="toolbar">
+    <nav class="view-switch" aria-label="View">
+        <a {% if view == 'board' %}class="active" aria-current="page"{% endif %} href="{% url 'kanban-board' %}">{% icon 'board' 16 %}Board</a>
+        <a {% if view == 'list' %}class="active" aria-current="page"{% endif %} href="{% url 'application-list-page' %}">{% icon 'list' 16 %}List</a>
+    </nav>
+    <span class="toolbar-spacer"></span>
+    {% include "applications/_toolbar_controls.html" %}
+    {% if view == 'list' and applications %}<a class="btn btn-sm btn-outline-brand export-link" href="{% url 'application-export-csv' %}" download>{% icon 'download' 16 %}Export</a>{% endif %}
+</div>

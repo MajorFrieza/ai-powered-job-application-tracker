@@ -1,18 +1,17 @@
-<section aria-labelledby="cv-match-heading">
-    <h2 class="h5" id="cv-match-heading">CV match</h2>
+<section class="panel" aria-labelledby="cv-match-heading">
+    <h2 class="panel-title" id="cv-match-heading">CV match</h2>
     {% if not has_cv %}
-        <p class="text-secondary small mb-0">Add your CV on the <a href="{% url 'cv-page' %}">Your CV</a> page, then compare it with this job description.</p>
+        <p class="muted mb-0"><a href="{% url 'cv-page' %}">Add your CV</a> to compare it with this job.</p>
     {% else %}
-        <p class="text-secondary small">Compares your saved CV with the saved job description. Your CV is sent to the AI provider for this.</p>
         <form id="cv-match-form" data-endpoint="{% url 'application-cv-match' application_id=application_id %}">
             {% csrf_token %}
-            <button class="btn btn-outline-brand" type="submit">{% if cv_match %}Compare again{% else %}Compare with my CV{% endif %}</button>
+            <button class="btn btn-outline-brand btn-sm" type="submit">{% if cv_match %}Compare again{% else %}Compare with my CV{% endif %}</button>
             <span id="cv-match-error" class="text-danger small ms-2" role="alert"></span>
         </form>
-        <div id="cv-match-result" class="mt-3" aria-live="polite">
+        <div id="cv-match-result" aria-live="polite">
             {% if cv_match %}
                 <div class="analysis-result">
-                    {% if cv_match_stale %}<p class="cv-stale" role="note">Your CV has changed since this comparison. Compare again for an up-to-date result.</p>{% endif %}
+                    {% if cv_match_stale %}<p class="cv-stale" role="note">Your CV has changed since this comparison.</p>{% endif %}
                     <h3>Fit</h3>
                     <p>{{ cv_match.fit_summary }}</p>
                     <h3>Shown in your CV</h3>
@@ -21,15 +20,15 @@
                             {% for item in cv_match.matched %}<li><strong>{{ item.requirement }}</strong><q>{{ item.evidence }}</q></li>{% endfor %}
                         </ul>
                     {% else %}
-                        <p>None of the job’s requirements could be matched to a line in your CV.</p>
+                        <p>None found.</p>
                     {% endif %}
                     <h3>Not shown in your CV</h3>
                     {% if cv_match.missing %}
                         <ul>{% for item in cv_match.missing %}<li>{{ item }}</li>{% endfor %}</ul>
                     {% else %}
-                        <p>No important gaps found.</p>
+                        <p>No gaps found.</p>
                     {% endif %}
-                    <p class="analysis-attribution mb-0">AI-generated{% if cv_match.model %} by {{ cv_match.model }}{% endif %}{% if cv_match.matched_at %} on {{ cv_match.matched_at|date:"j M Y" }}{% endif %}. Every “shown in your CV” item is checked against a quote from your CV.{% if cv_match.dropped %} {{ cv_match.dropped }} unsupported claim{{ cv_match.dropped|pluralize }} removed.{% endif %}</p>
+                    <p class="analysis-attribution">AI-generated{% if cv_match.model %} by {{ cv_match.model }}{% endif %}{% if cv_match.matched_at %} on {{ cv_match.matched_at|date:"j M Y" }}{% endif %}. Each match is checked against a quote from your CV.{% if cv_match.dropped %} {{ cv_match.dropped }} unsupported claim{{ cv_match.dropped|pluralize }} removed.{% endif %}</p>
                 </div>
             {% endif %}
         </div>

@@ -4,19 +4,14 @@
 {% block title %}Your CV · Folio{% endblock %}
 
 {% block content %}
-<header class="page-heading">
-    <div>
-        <p class="eyebrow">✦ Your story</p>
-        <h1>Your CV.</h1>
-        <p class="page-subtitle">Upload or paste it once, then compare it with any job description.</p>
-    </div>
+<header class="page-header">
+    <h1>Your CV</h1>
 </header>
 
 <div class="cv-layout">
-    <section class="cv-card" aria-labelledby="cv-heading">
-        <h2 id="cv-heading" class="h5">CV text</h2>
+    <section class="panel" aria-label="CV text">
         {% if read_only %}
-            <p class="cv-note">This demo account uses a fictional sample CV, so it cannot be changed. Create your own account to use your CV.</p>
+            <p class="muted">Demo accounts use a fictional sample CV.</p>
             <pre class="cv-preview">{{ cv_text }}</pre>
         {% else %}
             {% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
@@ -26,7 +21,7 @@
                 <label class="cv-dropzone" for="cv-file" data-cv-dropzone>
                     <strong>Drop your CV here</strong>
                     <span>or <span class="cv-dropzone-link">choose a file</span></span>
-                    <span class="cv-dropzone-hint">PDF or Word (.docx), up to 2 MB. Only the text is kept; the file itself is not stored.</span>
+                    <span class="cv-dropzone-hint">PDF or Word, up to 2 MB. Only the text is kept.</span>
                 </label>
                 <input class="visually-hidden" id="cv-file" type="file" name="cv_file" accept=".pdf,.docx" data-cv-file>
                 <noscript><button class="btn btn-sm btn-outline-brand mt-2" type="submit">Read file</button></noscript>
@@ -35,28 +30,27 @@
             <form method="post">
                 {% csrf_token %}
                 <label class="visually-hidden" for="cv-text">CV text</label>
-                <textarea class="form-control cv-textarea" id="cv-text" name="cv_text" rows="18" maxlength="{{ max_characters }}" placeholder="Paste the text of your CV: experience, education, skills, and projects.">{{ cv_text }}</textarea>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <button class="btn btn-brand" type="submit" name="action" value="save">{% if cv %}Save changes{% else %}Save CV{% endif %}</button>
+                <textarea class="form-control cv-textarea" id="cv-text" name="cv_text" rows="16" maxlength="{{ max_characters }}">{{ cv_text }}</textarea>
+                <div class="form-actions">
+                    <button class="btn btn-brand" type="submit" name="action" value="save">Save</button>
                     {% if cv %}
-                        <button class="btn btn-outline-danger" type="submit" name="action" value="delete" formnovalidate onclick="return confirm('Delete your CV and every comparison made from it?');">Delete CV</button>
+                        <button class="btn btn-light text-danger" type="submit" name="action" value="delete" formnovalidate onclick="return confirm('Delete your CV and every comparison made from it?');">Delete</button>
+                        <span class="muted small ms-auto">Saved {{ cv.updated_at|date:"j M Y" }}</span>
                     {% endif %}
                 </div>
-                {% if cv %}<p class="cv-note mt-2 mb-0">Last saved {{ cv.updated_at|date:"j M Y, H:i" }}.</p>{% endif %}
             </form>
         {% endif %}
     </section>
 
-    <aside class="cv-card cv-privacy" aria-labelledby="privacy-heading">
-        <h2 id="privacy-heading" class="h6">How your CV is used</h2>
+    <aside class="panel cv-privacy" aria-labelledby="privacy-heading">
+        <h2 class="panel-title" id="privacy-heading">Privacy</h2>
         <ul>
-            <li>It is stored in this app’s database, linked to your account only.</li>
-            <li>When you click <strong>Compare with my CV</strong> on an application, it is sent to the AI provider together with that job description.</li>
-            <li>Leave out your phone number, address, and other contact details. The comparison does not need them.</li>
-            <li>Deleting your CV also deletes every comparison made from it.</li>
+            <li>Stored in this app, linked to your account.</li>
+            <li>Sent to the AI provider only when you compare it with a job.</li>
+            <li>Leave out contact details; they are not needed.</li>
+            <li>Deleting it also deletes its comparisons.</li>
+            <li>Every match must quote your CV. Claims without a quote are dropped.</li>
         </ul>
-        <h2 class="h6 mt-3">How comparisons stay honest</h2>
-        <p>For each requirement the AI says you meet, it must quote the line of your CV that shows it. The app checks every quote against your CV and drops any it cannot find, so it never credits you with experience you have not written down.</p>
     </aside>
 </div>
 <script src="{% asset 'applications/cv-upload.js' %}" defer></script>

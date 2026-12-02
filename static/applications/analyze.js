@@ -18,11 +18,9 @@
 
     const renderAnalysis = (analysis) => {
         resultContainer.replaceChildren();
-        const card = document.createElement('div');
-        card.className = 'card bg-light';
         const body = document.createElement('div');
-        body.className = 'card-body';
-        addText(body, 'h3', 'h6', 'Summary');
+        body.className = 'analysis-result';
+        addText(body, 'h3', '', 'Summary');
         addText(body, 'p', '', analysis.summary);
 
         for (const [heading, items] of [
@@ -31,7 +29,7 @@
             ['Things to note', analysis.things_to_note],
         ]) {
             if (!items || items.length === 0) continue;
-            addText(body, 'h3', 'h6', heading);
+            addText(body, 'h3', '', heading);
             const list = document.createElement('ul');
             for (const item of items) addText(list, 'li', '', item);
             body.append(list);
@@ -43,12 +41,11 @@
         addText(
             body,
             'p',
-            'analysis-attribution mb-0',
+            'analysis-attribution',
             `AI-generated${analysis.model ? ` by ${analysis.model}` : ''}${analyzedOn ? ` on ${analyzedOn}` : ''}. `
-                + 'It can be wrong, so check it against the posting.',
+                + 'Check it against the posting.',
         );
-        card.append(body);
-        resultContainer.append(card);
+        resultContainer.append(body);
     };
 
     form.addEventListener('submit', async (event) => {

@@ -1,114 +1,92 @@
 {% extends "base.html" %}
-{% load static assets %}
+{% load static assets ui %}
 
-{% block title %}{% if user.is_authenticated %}Dashboard{% else %}Job Tracker{% endif %}{% endblock %}
+{% block title %}{% if user.is_authenticated %}Overview · Folio{% else %}Folio{% endif %}{% endblock %}
 
 {% block content %}
 {% if user.is_authenticated %}
-    <header class="page-heading">
-        <div>
-            <p class="eyebrow">✦ One step closer</p>
-            <h1>The bigger picture.</h1>
-            <p class="page-subtitle">Every application is a step in the right direction.</p>
-        </div>
-        <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">
-            <span class="plus" aria-hidden="true">+</span>Add application
-        </button>
+    <header class="page-header">
+        <h1>Overview</h1>
+        <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">{% icon 'plus' %}Add application</button>
     </header>
 
-    {% include "applications/_status_summary.html" %}
-
     {% if total_applications %}
-    <section class="overview-section" aria-labelledby="progress-heading">
-        <div class="overview-section-heading">
-            <h2 id="progress-heading">Progress</h2>
-        </div>
-        <dl class="progress-stats">
-            <div class="progress-stat">
-                <dt>Response rate</dt>
-                <dd>{{ stats.response_rate }}%</dd>
-                <p>{{ stats.responded }} of {{ stats.total }} heard back</p>
-            </div>
-            <div class="progress-stat">
-                <dt>Reached interview</dt>
-                <dd>{{ stats.interview_rate }}%</dd>
-                <p>{{ stats.interviewed }} of {{ stats.total }} applications</p>
-            </div>
-            <div class="progress-stat">
-                <dt>Days to first reply</dt>
-                <dd>{% if stats.average_reply_days is not None %}{{ stats.average_reply_days }}{% else %}—{% endif %}</dd>
-                <p>{% if stats.reply_sample %}Average of {{ stats.reply_sample }} repl{{ stats.reply_sample|pluralize:"y,ies" }}{% else %}Measured when you change a status{% endif %}</p>
-            </div>
-            <div class="progress-stat">
-                <dt>Applied in the last 30 days</dt>
-                <dd>{{ stats.applied_last_30_days }}</dd>
-                <p>application{{ stats.applied_last_30_days|pluralize }}</p>
-            </div>
-        </dl>
-    </section>
+        <section class="stat-cards" aria-label="Applications by status">
+            {% for status, count in status_counts.items %}
+                <div class="stat-card" data-status="{{ status }}" data-summary-status="{{ status }}">
+                    <span class="stat-label">{{ status }}</span>
+                    <span class="stat-icon">{% status_icon status %}</span>
+                    <span class="stat-value" data-summary-count>{{ count }}</span>
+                </div>
+            {% endfor %}
+        </section>
 
-    <section class="overview-section" aria-labelledby="snapshot-heading">
-        <div class="overview-section-heading">
-            <h2 id="snapshot-heading">Search snapshot</h2>
-            <span class="application-total">{{ total_applications }} applications total</span>
-        </div>
-        {% for status, count in status_counts.items %}
-            <div class="progress-row">
-                <span class="progress-label status-{{ status|lower }}"><i class="status-dot"></i>{{ status }}</span>
-                <span class="progress-track"><span class="progress-value" data-width="{% if total_applications %}{% widthratio count total_applications 100 %}{% else %}0{% endif %}"></span></span>
-                <span class="progress-count">{{ count }}</span>
+        <section class="panel" aria-labelledby="activity-heading">
+            <div class="panel-head">
+                <h2 id="activity-heading">Last 6 weeks</h2>
+                <div class="legend" aria-hidden="true"><span class="legend-applied">Applied</span><span class="legend-replies">Replies</span></div>
             </div>
-        {% empty %}
-            <p class="text-secondary">No application data yet.</p>
-        {% endfor %}
-    </section>
+            <p class="rate"><strong>{{ stats.response_rate }}%</strong>response rate <span class="rate-detail">{{ stats.responded }} of {{ stats.total }} replied{% if stats.average_reply_days is not None %} · {{ stats.average_reply_days }} days to reply{% endif %}</span></p>
+            <div class="chart" aria-hidden="true">
+                {% for week in activity %}
+                    <div class="chart-week">
+                        <div class="chart-bars">
+                            <span class="bar bar-applied" data-height="{{ week.applied_height }}"></span>
+                            <span class="bar bar-replies" data-height="{{ week.replies_height }}"></span>
+                        </div>
+                        <span class="chart-label">{{ week.start|short_date }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+            <table class="visually-hidden">
+                <caption>Applications and replies per week</caption>
+                <tr><th scope="col">Week of</th><th scope="col">Applied</th><th scope="col">Replies</th></tr>
+                {% for week in activity %}<tr><td>{{ week.start|short_date }}</td><td>{{ week.applied }}</td><td>{{ week.replies }}</td></tr>{% endfor %}
+            </table>
+        </section>
 
-    <section class="overview-section" aria-labelledby="latest-heading">
-        <div class="overview-section-heading">
-            <h2 id="latest-heading">Latest applications</h2>
-            <a href="{% url 'kanban-board' %}">View board &nbsp;→</a>
-        </div>
-        {% for application in recent_applications %}
-            <div class="latest-row{% if application.deadline_expired %} is-deadline-passed{% endif %}">
-                <span class="latest-company">{{ application.company }}<span class="latest-role">{{ application.role }}</span></span>
-                <span class="latest-date">{{ application.date_applied }}</span>
-                {% if application.deadline_date %}
-                    <span class="latest-date {% if application.deadline_expired %}deadline-expired{% endif %}">
-                        Deadline{% if application.deadline_expired %} passed{% endif %}: {{ application.deadline_date }}
-                    </span>
-                {% else %}
-                    <span></span>
-                {% endif %}
-                <span class="status-pill" data-status="{{ application.status }}">{{ application.status }}</span>
-                <a href="{% url 'application-edit-page' application_id=application.id %}" aria-label="Edit {{ application.company }}">↗&#xFE0E;</a>
+        <section class="panel" aria-labelledby="recent-heading">
+            <div class="panel-head">
+                <h2 id="recent-heading">Recent</h2>
+                <a href="{% url 'application-list-page' %}">View all</a>
             </div>
-        {% endfor %}
-    </section>
+            <ul class="app-rows">
+                {% for application in recent_applications %}
+                    <li>
+                        <a class="app-row{% if application.deadline_expired %} is-deadline-passed{% endif %}" href="{% url 'application-edit-page' application_id=application.id %}">
+                            {% include "applications/_company_mark.html" %}
+                            <span class="app-row-main">
+                                <span class="app-row-company">{{ application.company }}</span>
+                                <span class="app-row-detail">{{ application.role }}{% if application.deadline_expired %} · <span class="deadline-expired">Deadline passed: {{ application.deadline_date|short_date }}</span>{% elif application.deadline_date %} · Due {{ application.deadline_date|short_date }}{% endif %}</span>
+                            </span>
+                            <span class="status-pill" data-status="{{ application.status }}">{{ application.status }}</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
     {% else %}
-    <section class="empty-state welcome-state" aria-labelledby="welcome-heading">
-        <h2 id="welcome-heading">Welcome. Let’s add your first application.</h2>
-        <p>Paste a job link and Folio fills in the company, role, and description for you. Your progress and deadlines will show up here.</p>
-        <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">Add your first application</button>
-    </section>
+        <section class="empty-state">
+            <h2>No applications yet</h2>
+            <button class="btn btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#add-application-modal">{% icon 'plus' %}Add your first application</button>
+        </section>
     {% endif %}
     {% include "applications/_add_modal.html" %}
     <script src="{% asset 'applications/dashboard.js' %}" defer></script>
 {% else %}
-    <div class="landing-hero">
-        <p class="eyebrow">✦ Your next chapter starts here</p>
-        <h1>Keep your job search<br>moving forward.</h1>
-        <p class="page-subtitle">Good opportunities deserve a little organization.</p>
-        <div class="d-flex justify-content-center gap-2 mt-4">
+    <section class="landing">
+        <h1>Your job search, in one place.</h1>
+        <p>Track applications and deadlines. Let AI read job posts and compare them with your CV.</p>
+        <div class="landing-actions">
             <a class="btn btn-brand" href="{% url 'signup' %}">Create an account</a>
             <a class="btn btn-outline-secondary" href="{% url 'login' %}">Log in</a>
         </div>
         {% if demo_mode %}
             <form class="demo-entry" method="post" action="{% url 'demo-login' %}">
                 {% csrf_token %}
-                <button class="btn btn-link" type="submit">Or try the demo with sample data, no sign-up needed →</button>
+                <button class="btn btn-link" type="submit">Try the demo</button>
             </form>
         {% endif %}
-    </div>
+    </section>
 {% endif %}
-<script src="{% asset 'applications/application-filters.js' %}" defer></script>
 {% endblock %}

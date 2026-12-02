@@ -1,14 +1,14 @@
 {% load static assets %}
 <div class="autofill" data-autofill data-endpoint="{% url 'application-autofill' %}">
-    <label class="form-label" for="autofill-link">Autofill from a job link <span class="autofill-optional">optional</span></label>
+    <label class="form-label" for="autofill-link">Autofill from a job link</label>
     <div class="autofill-row">
         <input class="form-control" id="autofill-link" type="url" inputmode="url" autocomplete="off" placeholder="https://" data-autofill-link>
         <button class="btn btn-outline-brand" type="button" data-autofill-submit>Autofill</button>
     </div>
-    <button class="btn btn-link autofill-toggle" type="button" aria-expanded="false" aria-controls="autofill-paste" data-autofill-toggle>No link, or the site won’t load? Paste the job text</button>
+    <button class="btn btn-link autofill-toggle" type="button" aria-expanded="false" aria-controls="autofill-paste" data-autofill-toggle>Paste job text instead</button>
     <div class="autofill-paste" id="autofill-paste" hidden>
         <label class="visually-hidden" for="autofill-text">Job posting text</label>
-        <textarea class="form-control" id="autofill-text" rows="6" placeholder="Paste the full job posting" data-autofill-text></textarea>
+        <textarea class="form-control" id="autofill-text" rows="6" placeholder="Paste the job posting" data-autofill-text></textarea>
         <button class="btn btn-outline-brand btn-sm mt-2" type="button" data-autofill-text-submit>Fill from text</button>
     </div>
     <p class="autofill-status" role="status" aria-live="polite" data-autofill-status></p>

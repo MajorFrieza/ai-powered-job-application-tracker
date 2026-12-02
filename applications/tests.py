@@ -445,7 +445,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, 'Offer')
         self.assertContains(response, 'Rejected')
         self.assertContains(response, 'applications/board.js')
-        self.assertContains(response, 'Your next chapter.')
+        self.assertContains(response, '<h1>Applications</h1>')
         self.assertContains(response, 'add-application-modal')
         self.assertContains(response, 'id="id_deadline_date"')
         self.assertContains(response, 'data-status-filter')
@@ -474,8 +474,8 @@ class ApplicationPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['status_counts'], counts)
         self.assertEqual(response.context['total_applications'], 4)
-        self.assertContains(response, 'applications total')
-        self.assertContains(response, 'data-width="50"')
+        self.assertContains(response, 'Last 6 weeks')
+        self.assertContains(response, '<span class="stat-value" data-summary-count>2</span>')
         self.assertContains(response, 'applications/dashboard.js')
         self.assertEqual(get_collection.return_value.count_documents.call_count, 4)
         self.assertEqual(
@@ -489,7 +489,7 @@ class ApplicationPageTests(TestCase):
         response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Your next chapter starts here')
+        self.assertContains(response, 'Your job search, in one place.')
         self.assertNotIn('status_counts', response.context)
 
     @patch('applications.views.get_application_collection')
@@ -1113,8 +1113,8 @@ class DeadlinePassedTests(TestCase):
 
         response = self.client.get(reverse('home'))
 
-        self.assertContains(response, 'latest-row is-deadline-passed')
-        self.assertContains(response, 'Deadline passed: 2026-11-20')
+        self.assertContains(response, 'app-row is-deadline-passed')
+        self.assertContains(response, 'Deadline passed: 20 Nov')
         self.assertNotContains(response, 'Needs attention')
 
     def test_application_form_has_no_next_step_fields(self):
@@ -1309,7 +1309,7 @@ class SortFilterAndTimeZoneTests(TestCase):
 
         response = self.client.get(reverse('kanban-board'))
 
-        self.assertContains(response, '<body data-today="2026-12-01">')
+        self.assertContains(response, 'data-today="2026-12-01"')
 
     @patch('applications.views.get_application_collection')
     def test_board_and_list_offer_deadline_filters_and_sorting(self, get_collection):
@@ -1393,9 +1393,9 @@ class EmptyStateTests(TestCase):
 
         response = self.client.get(reverse('home'))
 
-        self.assertContains(response, 'Let’s add your first application.')
-        self.assertNotContains(response, 'Search snapshot')
-        self.assertNotContains(response, 'Response rate')
+        self.assertContains(response, 'No applications yet')
+        self.assertNotContains(response, 'Last 6 weeks')
+        self.assertNotContains(response, 'response rate')
 
     @patch('applications.views.get_application_collection')
     def test_board_shows_loading_state_and_empty_message(self, get_collection):
@@ -1557,10 +1557,8 @@ class ProgressStatsTests(TestCase):
 
         response = self.client.get(reverse('home'))
 
-        self.assertContains(response, 'Response rate')
-        self.assertContains(response, '<dd>100%</dd>', count=2)
-        self.assertContains(response, '<dd>7</dd>')
-        self.assertContains(response, 'Average of 1 reply')
+        self.assertContains(response, '<strong>100%</strong>response rate')
+        self.assertContains(response, '1 of 1 replied · 7 days to reply')
 
 
 SAMPLE_CV_TEXT = (
@@ -1579,8 +1577,8 @@ class CvPageTests(TestCase):
     def test_page_explains_how_the_cv_is_used(self, _get_cv):
         response = self.client.get(reverse('cv-page'))
 
-        self.assertContains(response, 'sent to the AI provider')
-        self.assertContains(response, 'Deleting your CV also deletes every comparison')
+        self.assertContains(response, 'Sent to the AI provider only when you compare it')
+        self.assertContains(response, 'Deleting it also deletes its comparisons.')
         self.assertContains(response, 'name="cv_text"')
 
     @patch('applications.views.save_cv')
@@ -1956,7 +1954,7 @@ class CvUploadPageTests(TestCase):
 
         self.assertContains(response, 'Drop your CV here')
         self.assertContains(response, 'enctype="multipart/form-data"')
-        self.assertContains(response, 'the file itself is not stored')
+        self.assertContains(response, 'Only the text is kept.')
 
     @override_settings(DEMO_MODE=True, DEMO_USERNAME='applicant')
     @patch('applications.views.extract_cv_text')
@@ -1965,3 +1963,54 @@ class CvUploadPageTests(TestCase):
         self.upload(_make_pdf(['Someone real']))
 
         extract.assert_not_called()
+
+
+class WeeklyActivityTests(TestCase):
+    def test_counts_applications_and_first_replies_per_week(self):
+        from .history import weekly_activity
+
+        today = date(2026, 12, 2)  # A Wednesday; the last week starts Monday 30 Nov.
+        weeks = weekly_activity([
+            {'date_applied': '2026-11-30', 'status_history': []},
+            {'date_applied': '2026-11-24', 'status_history': [
+                {'status': 'Applied', 'changed_at': datetime(2026, 11, 24, 4, tzinfo=timezone.utc), 'source': 'created'},
+                {'status': 'Interview', 'changed_at': datetime(2026, 12, 1, 4, tzinfo=timezone.utc), 'source': 'changed'},
+                {'status': 'Offer', 'changed_at': datetime(2026, 12, 2, 4, tzinfo=timezone.utc), 'source': 'changed'},
+            ]},
+            {'date_applied': '2026-09-01', 'status_history': []},  # Older than six weeks.
+        ], today)
+
+        self.assertEqual(len(weeks), 6)
+        self.assertEqual(weeks[0]['start'], date(2026, 10, 26))
+        self.assertEqual(weeks[-1]['start'], date(2026, 11, 30))
+        self.assertEqual((weeks[-1]['applied'], weeks[-1]['replies']), (1, 1))  # Only the first reply counts.
+        self.assertEqual((weeks[-2]['applied'], weeks[-2]['replies']), (1, 0))
+        self.assertEqual(sum(week['applied'] for week in weeks), 2)
+        self.assertEqual(weeks[-1]['applied_height'], 100)
+
+    def test_empty_weeks_have_zero_height(self):
+        from .history import weekly_activity
+
+        weeks = weekly_activity([], date(2026, 12, 2))
+
+        self.assertTrue(all(week['applied_height'] == 0 and week['replies_height'] == 0 for week in weeks))
+
+
+class InterfaceHelperTests(TestCase):
+    @patch('applications.templatetags.ui.timezone.localdate', return_value=date(2026, 12, 2))
+    def test_short_dates(self, _localdate):
+        from .templatetags.ui import short_date
+
+        self.assertEqual(short_date('2026-11-20'), '20 Nov')
+        self.assertEqual(short_date('2025-12-31'), '31 Dec 2025')
+        self.assertEqual(short_date(date(2026, 1, 5)), '5 Jan')
+        self.assertEqual(short_date(None), '')
+        self.assertEqual(short_date('not a date'), 'not a date')
+
+    def test_icons_are_hidden_from_screen_readers(self):
+        from .templatetags.ui import icon
+
+        html = icon('overview')
+
+        self.assertIn('aria-hidden="true"', html)
+        self.assertIn('<svg class="icon"', html)

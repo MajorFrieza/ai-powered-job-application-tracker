@@ -27,7 +27,7 @@ from .domains import InvalidDomain, normalize_domain
 from .export import applications_csv
 from .logos import find_logo
 from .forms import ApplicationForm
-from .history import initial_history, progress_stats, status_change_push, timeline
+from .history import initial_history, progress_stats, status_change_push, timeline, weekly_activity
 from .mongo import get_application_collection
 from .serializers import (
     APPLICATION_STATUSES,
@@ -120,13 +120,13 @@ def dashboard_page(request):
                 application['id'] = str(application['_id'])
             _mark_expired_deadlines(recent)
             context['recent_applications'] = recent
-            context['stats'] = progress_stats(
-                collection.find(
-                    {'owner_id': owner_id},
-                    {'status': 1, 'date_applied': 1, 'status_history': 1},
-                ),
-                django_timezone.localdate(),
-            )
+            everything = list(collection.find(
+                {'owner_id': owner_id},
+                {'status': 1, 'date_applied': 1, 'status_history': 1},
+            ))
+            today = django_timezone.localdate()
+            context['stats'] = progress_stats(everything, today)
+            context['activity'] = weekly_activity(everything, today)
             context['return_to'] = 'board'
             context['add_form'] = ApplicationForm()
         except DATABASE_ERRORS as error:

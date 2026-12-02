@@ -1,6 +1,6 @@
-<input class="form-control form-control-sm search-control" type="search" placeholder="⌕  Search applications…" aria-label="Search applications" data-application-search>
+<input class="form-control form-control-sm search-control" type="search" placeholder="Search" aria-label="Search applications" data-application-search>
 <select class="form-select form-select-sm filter-control" aria-label="Filter applications" data-status-filter>
-    <option value="">All applications</option>
+    <option value="">All</option>
     <optgroup label="Status">
         {% for status in statuses %}<option value="{{ status }}">{{ status }}</option>{% endfor %}
     </optgroup>
@@ -10,7 +10,7 @@
     </optgroup>
 </select>
 <select class="form-select form-select-sm filter-control sort-control" aria-label="Sort applications" data-sort>
-    <option value="applied-desc">Newest applied</option>
-    <option value="applied-asc">Oldest applied</option>
+    <option value="applied-desc">Newest</option>
+    <option value="applied-asc">Oldest</option>
     <option value="deadline-asc">Deadline, soonest first</option>
 </select>

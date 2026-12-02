@@ -1,15 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}Log in · Job Tracker{% endblock %}
+{% block title %}Log in · Folio{% endblock %}
 
 {% block content %}
 <section class="auth-page">
     <div class="auth-card">
-        <p class="eyebrow">Your next chapter</p>
         <h1>Log in</h1>
-        <p class="auth-intro">Welcome back. Pick up where your job search left off.</p>
         {% if form.non_field_errors %}
-            <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+            <div class="alert alert-danger py-2" role="alert">{{ form.non_field_errors }}</div>
         {% endif %}
         <form method="post">
             {% csrf_token %}
@@ -17,18 +15,16 @@
                 <div class="mb-3">
                     <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                     {{ field }}
-                    {% for error in field.errors %}
-                        <div class="text-danger mt-1">{{ error }}</div>
-                    {% endfor %}
+                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
                 </div>
             {% endfor %}
-            <button class="btn btn-brand auth-submit w-100" type="submit">Log in</button>
+            <button class="btn btn-brand w-100" type="submit">Log in</button>
         </form>
-        <p class="auth-switch">New here? <a href="{% url 'signup' %}">Create an account</a></p>
+        <p class="auth-switch"><a href="{% url 'signup' %}">Create an account</a></p>
         {% if demo_mode %}
             <form class="demo-entry" method="post" action="{% url 'demo-login' %}">
                 {% csrf_token %}
-                <button class="btn btn-link" type="submit">Just looking? Try the demo with sample data</button>
+                <button class="btn btn-link" type="submit">Try the demo</button>
             </form>
         {% endif %}
     </div>

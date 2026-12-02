@@ -89,7 +89,7 @@ class DemoAccountTests(TestCase):
         self.assertFalse(User.objects.filter(username__iexact='demo').exists())
 
     def test_landing_and_login_pages_offer_the_demo(self):
-        self.assertContains(self.client.get(reverse('home')), 'try the demo')
+        self.assertContains(self.client.get(reverse('home')), 'Try the demo')
         self.assertContains(self.client.get(reverse('login')), 'Try the demo')
 
     @override_settings(DEMO_MODE=False)
@@ -101,7 +101,7 @@ class DemoAccountTests(TestCase):
         get_collection.return_value.count_documents.return_value = 0
         self.client.post(reverse('demo-login'))
 
-        self.assertContains(self.client.get(reverse('home')), 'shared demo account')
+        self.assertContains(self.client.get(reverse('home')), 'Shared demo with sample data')
 
     @patch('accounts.management.commands.seed_demo.get_application_collection')
     def test_seed_demo_replaces_demo_applications(self, get_collection):

@@ -4,8 +4,12 @@
     if (!board || !message) return;
 
     const columns = Array.from(board.querySelectorAll('.board-column'));
-    // Filtering, sorting, and the deadline highlight live in application-filters.js.
+    // Filtering, sorting, dates, and the deadline highlight live in application-filters.js.
     const refreshView = () => window.folioFilters?.apply();
+    const formatDate = (isoDate) => window.folioFilters?.formatDate(isoDate) ?? isoDate;
+    const EXTERNAL_ICON = '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" '
+        + 'stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" '
+        + 'aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>';
 
     const getCsrfToken = () => {
         const cookie = document.cookie.split('; ').find((item) => item.startsWith('csrftoken='));
@@ -128,13 +132,13 @@
         tags.className = 'application-meta';
         const dateTag = document.createElement('span');
         dateTag.className = 'application-tag';
-        dateTag.textContent = `Applied ${application.date_applied}`;
+        dateTag.textContent = `Applied ${formatDate(application.date_applied)}`;
         tags.append(dateTag);
         if (application.deadline_date) {
             const deadlineTag = document.createElement('span');
             deadlineTag.className = 'application-tag';
             deadlineTag.dataset.deadlineTag = '';
-            deadlineTag.textContent = `Deadline ${application.deadline_date}`;
+            deadlineTag.textContent = `Due ${formatDate(application.deadline_date)}`;
             tags.append(deadlineTag);
         }
         body.append(companyRow, role);
@@ -148,7 +152,8 @@
             link.href = application.job_link;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
-            link.textContent = 'View posting \u2197\uFE0E';
+            link.textContent = 'View posting';
+            link.insertAdjacentHTML('beforeend', EXTERNAL_ICON);
             footer.append(link);
             body.append(footer);
         }
@@ -183,8 +188,8 @@
             for (const column of columns) {
                 if (!column.querySelector('.application-card')) {
                     const empty = document.createElement('p');
-                    empty.className = 'text-secondary small text-center py-3 mb-0';
-                    empty.textContent = 'No applications';
+                    empty.className = 'column-empty';
+                    empty.textContent = 'None';
                     column.querySelector('[data-cards]').append(empty);
                 }
             }
@@ -238,8 +243,8 @@
             card.dataset.status = result.status;
             if (!previousCards.querySelector('.application-card')) {
                 const empty = document.createElement('p');
-                empty.className = 'text-secondary small text-center py-3 mb-0';
-                empty.textContent = 'No applications';
+                empty.className = 'column-empty';
+                empty.textContent = 'None';
                 previousCards.append(empty);
             }
             updateCounts();

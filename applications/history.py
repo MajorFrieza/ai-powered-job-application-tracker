@@ -66,17 +66,50 @@ def _statuses_reached(application):
     return reached
 
 
-def _days_to_first_reply(application):
-    applied = _local_date(application.get('date_applied'))
-    if applied is None:
-        return None
+def _first_reply_date(application):
+    """The date of the first real move to Interview, Offer, or Rejected, or None."""
     for entry in application.get('status_history') or []:
         if entry.get('source') == 'changed' and entry.get('status') in RESPONDED_STATUSES:
-            replied = _local_date(entry.get('changed_at'))
-            if replied is not None and replied >= applied:
-                return (replied - applied).days
-            return None
+            return _local_date(entry.get('changed_at'))
     return None
+
+
+def _days_to_first_reply(application):
+    applied = _local_date(application.get('date_applied'))
+    replied = _first_reply_date(application)
+    if applied is None or replied is None or replied < applied:
+        return None
+    return (replied - applied).days
+
+
+def weekly_activity(applications, today, weeks=6):
+    """Applications and first replies per week (Monday to Sunday), oldest week first.
+
+    Each week has `applied_height` and `replies_height`: percentages of the busiest week, for
+    drawing bars.
+    """
+    first_monday = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks - 1)
+    buckets = [
+        {'start': first_monday + timedelta(weeks=index), 'applied': 0, 'replies': 0}
+        for index in range(weeks)
+    ]
+
+    def bucket_for(day):
+        if day is None or day < first_monday or day > today:
+            return None
+        return buckets[(day - first_monday).days // 7]
+
+    for application in applications:
+        if (bucket := bucket_for(_local_date(application.get('date_applied')))) is not None:
+            bucket['applied'] += 1
+        if (bucket := bucket_for(_first_reply_date(application))) is not None:
+            bucket['replies'] += 1
+
+    busiest = max([max(bucket['applied'], bucket['replies']) for bucket in buckets] + [1])
+    for bucket in buckets:
+        bucket['applied_height'] = round(100 * bucket['applied'] / busiest)
+        bucket['replies_height'] = round(100 * bucket['replies'] / busiest)
+    return buckets
 
 
 def _percent(part, whole):
