@@ -1,4 +1,4 @@
-# AI-Powered Job Application Tracker
+# Folio: AI-powered job application tracker
 
 [![Tests](https://github.com/MajorFrieza/ai-powered-job-application-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/MajorFrieza/ai-powered-job-application-tracker/actions/workflows/tests.yml)
 
@@ -29,6 +29,14 @@ A portfolio project for organizing a job search. Create an account, keep job app
 ## Screenshots
 
 Taken from the demo account, which contains fictional sample data.
+
+**Home page.** What visitors see before logging in, with a one-click demo.
+
+![Home page with the headline, a Try the demo button, a product screenshot, and three feature tiles](docs/screenshots/landing.png)
+
+**Log in.** A brand panel beside the form; sign up looks the same.
+
+![Log in page with a green brand panel listing three features beside the log in form](docs/screenshots/login.png)
 
 **Overview.** Counts by status, progress numbers, and the latest applications. An application whose deadline has passed is shown in red.
 
