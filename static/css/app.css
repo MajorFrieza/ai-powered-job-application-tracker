@@ -288,25 +288,54 @@ h1, h2, h3, .navbar-brand {
     .auth-page { min-height: auto; padding-top: .5rem; }
     .auth-card { padding: 1.5rem; }
     .app-container { width: min(100% - 1.5rem, 1440px); }
-    .app-navbar, .app-navbar > .app-container { min-height: 60px; }
-    .folio-brand { margin-right: .55rem; font-size: 1.15rem; }
-    .app-main-nav { gap: 0; }
-    .app-main-nav .nav-link { gap: .3rem; padding-inline: .45rem; font-size: .82rem; }
-    .workspace-label, .signout-button { display: none; }
-    .app-account-nav { gap: .25rem; }
-    .user-avatar { width: 30px; height: 30px; }
-    .app-main { padding-top: 2rem; }
-    .status-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .status-summary-item { min-height: 88px; padding: .8rem; }
-    .status-summary-item:nth-child(3) { border-left: 0; border-top: 1px solid var(--folio-line); }
-    .status-summary-item:nth-child(4) { border-top: 1px solid var(--folio-line); }
+    /* Top bar: logo and account on the first row, the three sections evenly on the second. */
+    .app-navbar, .app-navbar > .app-container { min-height: 0; }
+    .app-navbar > .app-container { flex-wrap: wrap; padding-top: .55rem; }
+    .folio-brand { margin-right: auto; font-size: 1.15rem; }
+    .app-main-nav { order: 3; width: 100%; justify-content: space-around; margin-top: .35rem; border-top: 1px solid var(--folio-line); }
+    .app-main-nav .nav-link { padding: .6rem .25rem; font-size: .88rem; white-space: nowrap; }
+    .app-main-nav .nav-link span { display: none; }
+    .workspace-label { display: none; }
+    .signout-button { padding: 0; font-size: .82rem; }
+    .app-account-nav { gap: .5rem; }
+    .user-avatar { width: 28px; height: 28px; }
+    .demo-banner { padding: .4rem .75rem; font-size: .76rem; }
+    .app-main { padding-top: 1.1rem; }
+
+    /* Page headings: just the title and the main button. */
+    .page-heading { flex-wrap: nowrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+    .page-heading .eyebrow, .page-heading .page-subtitle { display: none; }
+    .page-heading h1 { margin: 0; font-size: 1.55rem; }
+    .page-heading .btn { flex: 0 0 auto; padding: .4rem .75rem; font-size: .88rem; }
+
+    /* Status counts: one compact row of four. */
+    .status-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: .9rem; }
+    .status-summary-item { min-height: 0; padding: .6rem .5rem; }
+    .status-summary-label { gap: .3rem; font-size: .72rem; }
+    .status-summary-label .status-dot { width: 6px; height: 6px; flex-basis: 6px; }
+    .status-summary-index, .status-summary-caption { display: none; }
+    .status-summary-count { margin-top: .3rem; font-size: 1.3rem; }
     .application-board { grid-template-columns: minmax(0, 1fr); overflow-x: visible; gap: .65rem; }
     .board-column { min-height: 200px; }
     .board-toolbar { gap: .45rem; }
     .toolbar-spacer { flex-basis: 100%; }
-    .search-control { max-width: none; flex: 1; }
-    .filter-control { max-width: 145px; }
-    .sort-control { max-width: 165px; }
+    /* Search on its own row; filter and sort share the row below. */
+    .search-control { max-width: none; flex: 1 1 100%; }
+    .filter-control, .sort-control { max-width: none; min-width: 0; flex: 1 1 0; }
+    .export-link { flex: 1 1 100%; }
+    /* List: fit the screen by hiding "Job link" and "Date applied" (both are on the edit page). */
+    .application-table { min-width: 0; }
+    .application-table th:nth-child(2), .application-table td:nth-child(2),
+    .application-table th:nth-child(3), .application-table td:nth-child(3) { display: none; }
+    .application-table thead th, .application-table tbody td { padding: .55rem .45rem; }
+    .application-table .card-company-row { gap: .45rem; }
+    .application-table .status-select { min-width: 0; padding-right: 1.6rem; padding-left: .5rem; background-position: right .4rem center; font-size: .8rem; }
+    .application-table .deadline-cell { font-size: .78rem; }
+    .application-table .table-place { display: none; }
+    .application-table .company-mark { display: none; }
+    .application-table .deadline-cell { white-space: nowrap; }
+    .application-table .table-role { font-size: .8rem; }
+    .application-table th:first-child, .application-table td:first-child { width: 100%; }
     .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cv-layout { grid-template-columns: 1fr; }
     .progress-stat:nth-child(3) { border-left: 0; }
@@ -316,5 +345,9 @@ h1, h2, h3, .navbar-brand {
     .latest-company { grid-column: 1 / -1; }
     .latest-date { overflow-wrap: anywhere; }
     .latest-row > a { justify-self: end; }
+    .latest-row .status-pill { justify-self: start; }
+    .progress-stat { padding: .75rem .85rem; }
+    .progress-stat dd { font-size: 1.3rem; }
+    .overview-section { margin-top: 1.4rem; }
     .app-footer { gap: .5rem; font-size: .7rem; }
 }

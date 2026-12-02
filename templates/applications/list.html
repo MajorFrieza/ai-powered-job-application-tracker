@@ -47,11 +47,11 @@
                         <td>
                             <div class="card-company-row">
                                 <span class="company-mark" aria-hidden="true">{{ application.company|first|upper }}{% if application.company_website %}<img class="company-logo" src="{% url 'company-logo' domain=application.company_website %}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded')" onerror="this.remove()">{% endif %}</span>
-                                <span>{{ application.company }}<span class="table-role">{{ application.role }}{% if application.location %} · {{ application.location }}{% endif %}{% if application.job_type %} · {{ application.job_type }}{% endif %}</span></span>
+                                <span>{{ application.company }}<span class="table-role">{{ application.role }}<span class="table-place">{% if application.location %} · {{ application.location }}{% endif %}{% if application.job_type %} · {{ application.job_type }}{% endif %}</span></span></span>
                             </div>
                         </td>
                         <td>
-                            {% if application.job_link %}<a href="{{ application.job_link }}" target="_blank" rel="noopener noreferrer">View posting ↗</a>{% else %}<span class="text-secondary">—</span>{% endif %}
+                            {% if application.job_link %}<a href="{{ application.job_link }}" target="_blank" rel="noopener noreferrer">View posting ↗&#xFE0E;</a>{% else %}<span class="text-secondary">—</span>{% endif %}
                         </td>
                         <td class="text-secondary small">{{ application.date_applied }}</td>
                         <td class="small deadline-cell">

@@ -80,7 +80,7 @@
                     <span></span>
                 {% endif %}
                 <span class="status-pill" data-status="{{ application.status }}">{{ application.status }}</span>
-                <a href="{% url 'application-edit-page' application_id=application.id %}" aria-label="Edit {{ application.company }}">↗</a>
+                <a href="{% url 'application-edit-page' application_id=application.id %}" aria-label="Edit {{ application.company }}">↗&#xFE0E;</a>
             </div>
         {% endfor %}
     </section>

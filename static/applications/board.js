@@ -141,21 +141,17 @@
         if (place) body.append(placeLine);
         body.append(tags);
 
-        const footer = document.createElement('div');
-        footer.className = 'application-card-footer';
-        const date = document.createElement('span');
-        date.textContent = application.date_applied;
-        footer.append(date);
         if (application.job_link) {
+            const footer = document.createElement('div');
+            footer.className = 'application-card-footer';
             const link = document.createElement('a');
             link.href = application.job_link;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
-            link.textContent = '↗';
-            link.setAttribute('aria-label', 'View job posting');
+            link.textContent = 'View posting \u2197\uFE0E';
             footer.append(link);
+            body.append(footer);
         }
-        body.append(footer);
         card.append(body);
         card.addEventListener('dragstart', (event) => {
             card.classList.add('is-dragging');
