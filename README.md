@@ -2,6 +2,8 @@
 
 [![Tests](https://github.com/MajorFrieza/ai-powered-job-application-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/MajorFrieza/ai-powered-job-application-tracker/actions/workflows/tests.yml)
 
+**Live demo:** <https://ai-powered-job-application-tracker-ggdf.onrender.com>. Click "Try the demo" to explore with fictional sample data, no sign-up needed. It runs on a free tier, so the first visit can take up to a minute while the server starts.
+
 A portfolio project for organizing a job search. Create an account, keep job applications in one place, review them on a kanban board, and use an LLM to summarize a job description and identify skills to emphasize.
 
 ## Features
