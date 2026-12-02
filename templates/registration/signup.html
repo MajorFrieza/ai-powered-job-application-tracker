@@ -3,7 +3,8 @@
 {% block title %}Sign up · Folio{% endblock %}
 
 {% block content %}
-<section class="auth-page">
+<section class="auth-split">
+    {% include "registration/_auth_visual.html" %}
     <div class="auth-card">
         <h1>Create an account</h1>
         <form method="post">

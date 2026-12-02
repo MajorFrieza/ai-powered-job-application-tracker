@@ -74,19 +74,44 @@
     {% include "applications/_add_modal.html" %}
     <script src="{% asset 'applications/dashboard.js' %}" defer></script>
 {% else %}
-    <section class="landing">
-        <h1>Your job search, in one place.</h1>
-        <p>Track applications and deadlines. Let AI read job posts and compare them with your CV.</p>
-        <div class="landing-actions">
-            <a class="btn btn-brand" href="{% url 'signup' %}">Create an account</a>
-            <a class="btn btn-outline-secondary" href="{% url 'login' %}">Log in</a>
+    <section class="hero">
+        <h1>Your job search, finally organized.</h1>
+        <p>Track every application, fill it in from a job link, and let AI check each job against your CV.</p>
+        <div class="hero-actions">
+            {% if demo_mode %}
+                <form method="post" action="{% url 'demo-login' %}">
+                    {% csrf_token %}
+                    <button class="btn btn-brand btn-lg" type="submit">Try the demo</button>
+                </form>
+                <a class="btn btn-light btn-lg" href="{% url 'signup' %}">Create an account</a>
+            {% else %}
+                <a class="btn btn-brand btn-lg" href="{% url 'signup' %}">Create an account</a>
+                <a class="btn btn-light btn-lg" href="{% url 'login' %}">Log in</a>
+            {% endif %}
         </div>
-        {% if demo_mode %}
-            <form class="demo-entry" method="post" action="{% url 'demo-login' %}">
-                {% csrf_token %}
-                <button class="btn btn-link" type="submit">Try the demo</button>
-            </form>
-        {% endif %}
+        {% if demo_mode %}<p class="hero-note">The demo needs no sign-up.</p>{% endif %}
+    </section>
+
+    <figure class="product-shot">
+        <img src="{% asset 'img/product-overview.jpg' %}" alt="Folio overview: counts by status, a weekly chart of applications and replies, and recent applications" width="1920" height="1200">
+    </figure>
+
+    <section class="features" aria-label="What Folio does">
+        <div class="feature">
+            <span class="feature-icon">{% icon 'link' 20 %}</span>
+            <h2>Autofill from a job link</h2>
+            <p>Paste a link. The company, role, and description fill themselves in.</p>
+        </div>
+        <div class="feature">
+            <span class="feature-icon">{% icon 'sparkle' 20 %}</span>
+            <h2>Honest AI help</h2>
+            <p>Short job summaries, and CV matches backed by quotes from your own CV.</p>
+        </div>
+        <div class="feature">
+            <span class="feature-icon">{% icon 'calendar' 20 %}</span>
+            <h2>Nothing slips</h2>
+            <p>Every stage at a glance. Passed deadlines turn red.</p>
+        </div>
     </section>
 {% endif %}
 {% endblock %}

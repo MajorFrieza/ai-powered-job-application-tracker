@@ -489,7 +489,7 @@ class ApplicationPageTests(TestCase):
         response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Your job search, in one place.')
+        self.assertContains(response, 'Your job search, finally organized.')
         self.assertNotIn('status_counts', response.context)
 
     @patch('applications.views.get_application_collection')
