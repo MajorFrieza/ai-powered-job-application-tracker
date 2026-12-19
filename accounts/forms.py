@@ -18,6 +18,13 @@ class RegistrationForm(UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Short labels and one hint. Every rule is still checked, and a broken one is explained
+        # in an error message.
+        self.fields['username'].help_text = ''
+        self.fields['email'].label = 'Email (optional)'
+        self.fields['password1'].help_text = 'At least 8 characters.'
+        self.fields['password2'].label = 'Confirm password'
+        self.fields['password2'].help_text = ''
         for field in self.fields.values():
             field.widget.attrs['class'] = 'form-control'
 

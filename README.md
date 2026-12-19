@@ -4,7 +4,7 @@
 
 **Live demo:** <https://ai-powered-job-application-tracker-ggdf.onrender.com>. Click "Try the demo" to explore with fictional sample data, no sign-up needed. It runs on a free tier, so the first visit can take up to a minute while the server starts.
 
-![A 30-second tour: the home page, the demo overview, moving a card on the board, the new application dialog, and an AI CV match](docs/demo.gif)
+![A 30-second tour: the home page, the demo overview, dragging a card on the board, filling in a new application from pasted job text, an AI CV match, and switching to light mode](docs/demo.gif)
 
 A portfolio project for organizing a job search: track applications on a board, fill them in from a job link, and let AI check each job against your CV.
 
@@ -25,6 +25,7 @@ A portfolio project for organizing a job search: track applications on a board, 
 - Add a CV by dragging in a PDF or Word file (its text is read for the user to check; the file is not stored) or by pasting the text.
 - Compare a saved CV with any job description: a short fit summary, the requirements the CV shows (each backed by a quote from the CV, checked by the server), and the requirements it does not show.
 - Export all applications as a CSV file.
+- Switch between dark and light mode. The choice is remembered in the browser.
 - Try the app without signing up: an optional shared demo account with fictional sample data, reset on every start.
 - Keep each user's application data scoped to their account.
 
@@ -34,11 +35,11 @@ Taken from the demo account, which contains fictional sample data.
 
 **Home page.** What visitors see before logging in, with a one-click demo.
 
-![Home page with the headline, a Try the demo button, a product screenshot, and three feature tiles](docs/screenshots/landing.png)
+![Home page with a flowing green ribbon behind the headline, a Try the demo button, a screenshot of the board, and four feature sections](docs/screenshots/landing.png)
 
-**Log in.** A brand panel beside the form; sign up looks the same.
+**Log in.** Just the form, with a button to show the password. Sign up looks the same.
 
-![Log in page with a green brand panel listing three features beside the log in form](docs/screenshots/login.png)
+![Log in page with a centred form for username and password](docs/screenshots/login.png)
 
 **Overview.** Counts by status, progress numbers, and the latest applications. An application whose deadline has passed is shown in red.
 
@@ -47,6 +48,10 @@ Taken from the demo account, which contains fictional sample data.
 **Board.** Drag a card to another column to change its status.
 
 ![Kanban board with applications in four status columns](docs/screenshots/board.png)
+
+**Light mode.** The sun and moon button in the sidebar switches between dark and light.
+
+![The same board in light mode](docs/screenshots/board-light.png)
 
 **List.** The same applications as a table, with search, a status filter, and inline status changes.
 
@@ -99,7 +104,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
-If `.env` already exists, open it with `notepad .env` and edit it there. **Do not copy `.env.example` over an existing `.env`**—that can overwrite your local settings. The real `.env` is ignored by Git and must never be committed, pasted into chat, or shown in a screenshot.
+If `.env` already exists, open it with `notepad .env` and edit it there. **Do not copy `.env.example` over an existing `.env`**. That can overwrite your local settings. The real `.env` is ignored by Git and must never be committed, pasted into chat, or shown in a screenshot.
 
 Generate a Django secret key:
 

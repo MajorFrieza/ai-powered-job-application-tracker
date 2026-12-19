@@ -23,6 +23,20 @@ class AuthenticationTests(TestCase):
         self.assertRedirects(response, reverse('login'))
         self.assertTrue(User.objects.filter(username='newapplicant').exists())
 
+    def test_signup_page_is_short_but_still_explains_broken_rules(self):
+        page = self.client.get(reverse('signup'))
+        self.assertContains(page, 'At least 8 characters.')
+        self.assertNotContains(page, '150 characters or fewer')
+        self.assertContains(page, 'data-password-toggle', count=2)
+
+        response = self.client.post(reverse('signup'), {
+            'username': 'bad name', 'email': '', 'password1': '12345678', 'password2': '12345678',
+        })
+        self.assertContains(response, 'Enter a valid username.')
+        self.assertContains(response, 'This password is too common.')
+        self.assertContains(response, 'This password is entirely numeric.')
+        self.assertFalse(User.objects.exists())
+
     def test_login_and_logout(self):
         User.objects.create_user(username='applicant', password='StrongPassword!42')
 
@@ -102,6 +116,15 @@ class DemoAccountTests(TestCase):
         self.client.post(reverse('demo-login'))
 
         self.assertContains(self.client.get(reverse('home')), 'Shared demo with sample data')
+
+    @patch('applications.views.get_application_collection')
+    def test_theme_button_is_only_shown_inside_the_app(self, get_collection):
+        get_collection.return_value.count_documents.return_value = 0
+        self.assertNotContains(self.client.get(reverse('home')), 'data-theme-toggle')
+        self.client.post(reverse('demo-login'))
+
+        # One button in the desktop sidebar and one in the phone header.
+        self.assertContains(self.client.get(reverse('home')), 'data-theme-toggle', count=2)
 
     @patch('accounts.management.commands.seed_demo.get_application_collection')
     def test_seed_demo_replaces_demo_applications(self, get_collection):

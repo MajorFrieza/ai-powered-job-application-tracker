@@ -1,0 +1,43 @@
+{% comment %}
+   The flowing ribbon behind the landing page headline. Decoration only: hidden from screen readers.
+   Every band is drawn on the same 1440 x 900 grid, so shapes can be compared and copied between bands.
+   Position, mask and animation are in static/css/landing.css under "Ribbon".
+{% endcomment %}
+<div class="lp-ribbon" aria-hidden="true">
+    {# 1. Back fold: the widest and darkest band. #}
+    <svg class="lp-band lp-band-back" viewBox="0 0 1440 900" preserveAspectRatio="none">
+        <defs>
+            <linearGradient id="ribbon-back" gradientUnits="userSpaceOnUse" x1="120" y1="380" x2="420" y2="980">
+                <stop offset="0" stop-color="#0d3a2a"/><stop offset=".35" stop-color="#1c6b4d"/><stop offset=".7" stop-color="#0c3325"/><stop offset="1" stop-color="#07170f"/>
+            </linearGradient>
+            <linearGradient id="ribbon-body" gradientUnits="userSpaceOnUse" x1="0" y1="700" x2="1440" y2="120">
+                <stop offset="0" stop-color="#1d7a57"/><stop offset=".22" stop-color="#5fd3a0"/><stop offset=".42" stop-color="#14533b"/><stop offset=".62" stop-color="#1a6548"/><stop offset=".82" stop-color="#58c997"/><stop offset="1" stop-color="#17573f"/>
+            </linearGradient>
+            <linearGradient id="ribbon-fold" gradientUnits="userSpaceOnUse" x1="980" y1="40" x2="1180" y2="520">
+                <stop offset="0" stop-color="#b9f2d8"/><stop offset=".18" stop-color="#4fbf8d"/><stop offset=".55" stop-color="#125039"/><stop offset="1" stop-color="#0a2319"/>
+            </linearGradient>
+            <linearGradient id="ribbon-light" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1440" y2="0">
+                <stop offset="0" stop-color="#d9ffee" stop-opacity="0"/><stop offset=".2" stop-color="#d9ffee" stop-opacity=".9"/><stop offset=".5" stop-color="#5fd3a0" stop-opacity=".25"/><stop offset=".8" stop-color="#d9ffee" stop-opacity=".9"/><stop offset="1" stop-color="#d9ffee" stop-opacity="0"/>
+            </linearGradient>
+        </defs>
+        <path fill="url(#ribbon-back)" d="M-200 470 C180 380 380 640 720 450 S1240 60 1640 120 L1640 560 C1260 420 1060 520 720 560 S200 1010 -200 900 Z"/>
+    </svg>
+    {# 2. Body: the bright face of the ribbon. #}
+    <svg class="lp-band lp-band-body" viewBox="0 0 1440 900" preserveAspectRatio="none">
+        <path fill="url(#ribbon-body)" d="M-200 600 C140 420 420 640 720 440 S1180 10 1640 40 L1640 250 C1240 150 1040 400 720 510 S180 900 -200 790 Z"/>
+    </svg>
+    {# 3. Front fold: turns over the body on the right side. #}
+    <svg class="lp-band lp-band-fold" viewBox="0 0 1440 900" preserveAspectRatio="none">
+        <path fill="url(#ribbon-fold)" d="M560 560 C800 490 980 130 1640 190 L1640 520 C1180 330 860 500 560 560 Z"/>
+    </svg>
+    {# 4. Light: thin lines that follow the folds. #}
+    <svg class="lp-band lp-band-light" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none" stroke="url(#ribbon-light)">
+        <path stroke-width="2" d="M-200 600 C140 420 420 640 720 440 S1180 10 1640 40"/>
+        <g class="lp-threads">
+            <path d="M-200 638 C148 516 428 640 720 454 S1192 38 1640 82"/>
+            <path d="M-200 676 C156 612 436 640 720 468 S1204 66 1640 124"/>
+            <path d="M-200 714 C164 708 444 640 720 482 S1216 94 1640 166"/>
+            <path d="M-200 752 C172 804 452 640 720 496 S1228 122 1640 208"/>
+        </g>
+    </svg>
+</div>

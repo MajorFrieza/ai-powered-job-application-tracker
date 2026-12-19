@@ -1,0 +1,167 @@
+/* Logged-out pages: the glow, the landing page and a few larger sizes.
+   base.html loads this after app.css, and only when nobody is logged in.
+   Colours and buttons come from app.css. */
+
+.public { position: relative; font-size: 1rem; }
+
+/* The glow behind the top of the page: two soft gradients, no images or scripts. */
+.public::before {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 900px;
+    max-height: 100%; /* Never taller than the page, or short pages would scroll. */
+    background:
+        radial-gradient(620px 380px at 50% 60px, rgba(95, 211, 160, .17), transparent 70%),
+        radial-gradient(900px 520px at 50% 520px, rgba(34, 110, 84, .28), transparent 70%);
+    content: "";
+    pointer-events: none;
+}
+
+.public .btn-lg { padding: .8rem 1.6rem; font-size: 1rem; }
+
+/* ---------- Ribbon ---------- */
+/* The shapes are in templates/_hero_ribbon.html. This box holds them behind the hero.
+   The mask decides how visible the ribbon is at each point: black is fully visible, transparent
+   is hidden. One layer dims an oval in the middle, behind the text. The other dims the top, behind
+   the menu, and fades out the bottom. "intersect" shows only what both layers allow. */
+.lp-ribbon {
+    --quiet: .16; /* How visible the ribbon is behind the text: 0 is hidden, 1 is full strength. */
+    --oval: 46% 38% at 50% 33%; /* The quiet area: half its width and height, then its centre. */
+    --text-mask: radial-gradient(ellipse var(--oval), rgba(0, 0, 0, var(--quiet)) 60%, #000 100%);
+    --edge-mask: linear-gradient(rgba(0, 0, 0, .22) 60px, #000 210px, #000 62%, transparent);
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    overflow: hidden;
+    width: 100%;
+    height: 960px;
+    pointer-events: none;
+    -webkit-mask-image: var(--text-mask), var(--edge-mask);
+    mask-image: var(--text-mask), var(--edge-mask);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+}
+/* The ribbon replaces the plain glow on this page. Log in and sign up keep the glow. */
+.public:has(.lp-ribbon)::before { display: none; }
+
+/* Each band moves between two poses and back, forever. The bands share the keyframes but get their
+   own distance (--x, --y), tilt (--turn) and time, so they drift apart and the folds seem to flow.
+   Only transform changes, so the browser can move finished pictures instead of redrawing them. */
+.lp-band { position: absolute; inset: 0; overflow: visible; width: 100%; height: 100%; animation: lp-flow 24s ease-in-out infinite alternate; will-change: transform; }
+.lp-band-back { --x: 2%; --y: 3%; --turn: 2deg; animation-duration: 15s; }
+.lp-band-body { --x: -2%; --y: -2.5%; --turn: -1.5deg; animation-duration: 11s; }
+.lp-band-fold { --x: 2.5%; --y: 4%; --turn: 2.5deg; animation-duration: 9s; }
+.lp-band-light { --x: -2%; --y: -2.5%; --turn: -1.5deg; animation-duration: 11s; }
+.lp-threads { opacity: .35; }
+@keyframes lp-flow {
+    from { transform: translate(calc(var(--x) * -1), calc(var(--y) * -1)) rotate(calc(var(--turn) * -1)) scaleY(.96); }
+    to { transform: translate(var(--x), var(--y)) rotate(var(--turn)) scaleY(1.06); }
+}
+
+/* ---------- Hero ---------- */
+.lp-hero { display: flex; flex-direction: column; align-items: center; padding: clamp(2rem, 8vh, 5.5rem) 0 3.5rem; text-align: center; }
+.lp-hero h1 { margin: 0; font-size: clamp(2.4rem, 7.2vw, 5rem); font-weight: 600; line-height: 1.02; letter-spacing: -.04em; }
+.lp-hero p { max-width: 33rem; margin: 1.6rem 0 2rem; color: var(--muted); font-size: 1.08rem; line-height: 1.6; }
+/* The gradient is twice as wide as the text and slides behind it. The text is cut out of it. */
+.lp-shine {
+    padding-bottom: .12em;
+    background: linear-gradient(90deg, #5fd3a0, #8be3bd 25%, #e9fff6 50%, #8be3bd 75%, #5fd3a0) 0 0 / 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: lp-shine 9s linear infinite;
+}
+@keyframes lp-shine { to { background-position: -200% 0; } }
+.lp-hero-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem; margin-top: 1.2rem; color: var(--muted); font-size: .92rem; }
+.lp-hero-links a, .lp-hero-links button { padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 4px; }
+.lp-hero-links a:hover, .lp-hero-links button:hover { color: var(--green); }
+
+/* ---------- Screenshot ---------- */
+.lp-shot { margin: 0 0 clamp(4rem, 10vw, 8rem); padding: 8px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255, 255, 255, .04); box-shadow: 0 40px 90px -30px #000; }
+.lp-shot img { display: block; width: 100%; height: auto; border-radius: 13px; }
+
+/* ---------- Feature sections ---------- */
+.lp-feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(2rem, 6vw, 5.5rem); align-items: center; margin-bottom: clamp(4.5rem, 10vw, 8.5rem); }
+.lp-flip .lp-copy { order: 2; }
+.lp-copy h2 { margin: 0 0 1.1rem; font-size: clamp(1.75rem, 3.6vw, 2.75rem); font-weight: 600; line-height: 1.08; letter-spacing: -.03em; text-wrap: balance; }
+.lp-copy p { max-width: 28rem; margin: 0; color: var(--muted); line-height: 1.65; }
+.lp-copy .lp-aside { margin-top: 1rem; color: var(--faint); font-size: .92rem; }
+
+/* A faint panel with a light edge that fades out towards the middle. The edge is a gradient
+   drawn in the 1px padding of ::before, with the inside masked away. */
+.lp-glass { position: relative; padding: clamp(1.1rem, 2.5vw, 1.75rem); border-radius: 18px; background: rgba(255, 255, 255, .035); font-size: .9rem; }
+.lp-glass::before {
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .4), rgba(255, 255, 255, .08) 35%, rgba(255, 255, 255, .08) 65%, rgba(255, 255, 255, .28));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    content: "";
+    pointer-events: none;
+}
+.lp-glass h3 { margin: 0 0 .75rem; color: var(--muted); font-size: .84rem; font-weight: 500; letter-spacing: 0; }
+
+.lp-link-row { display: flex; gap: .5rem; margin-bottom: 1.1rem; }
+.lp-input { overflow: hidden; flex: 1; min-width: 0; padding: .55rem .8rem; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.lp-chip { padding: .55rem .9rem; border-radius: 9px; background: var(--green); color: #07130e; font-weight: 600; }
+.lp-fields { margin: 0; }
+.lp-fields div { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.lp-fields dt { color: var(--faint); font-weight: 400; }
+.lp-fields dd { margin: 0; text-align: right; }
+.lp-fields .is-found { color: var(--green); }
+.lp-fields .is-empty { color: var(--faint); }
+
+.lp-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.lp-column { min-height: 210px; padding: .6rem; border-radius: 11px; background: rgba(255, 255, 255, .035); }
+.lp-column-name { display: flex; align-items: center; gap: .4rem; margin-bottom: .6rem; font-size: .8rem; }
+.lp-column-name::before { width: 7px; height: 7px; border-radius: 50%; background: var(--applied); content: ""; }
+.lp-column-name[data-status="Interview"]::before { background: var(--interview); }
+.lp-column-name[data-status="Offer"]::before { background: var(--green); }
+.lp-card { margin-bottom: .5rem; padding: .65rem; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); font-size: .78rem; overflow-wrap: anywhere; }
+.lp-card strong, .lp-card span { display: block; font-weight: 600; }
+.lp-card span { margin-top: .15rem; color: var(--muted); font-weight: 400; }
+.lp-card.is-late { border-color: #b04343; background: var(--red-tint); }
+.lp-card.is-late span { color: var(--red-text); }
+.lp-card.is-moving { border-color: rgba(95, 211, 160, .6); box-shadow: 0 14px 26px rgba(0, 0, 0, .5); transform: translate(-10px, 8px) rotate(-4deg); }
+
+.lp-match ul { margin: 0 0 1.4rem; padding: 0; list-style: none; }
+.lp-match ul:last-child { margin: 0; }
+.lp-match li { position: relative; padding-left: 1.3rem; }
+.lp-match li + li { margin-top: .8rem; }
+.lp-match li::before { position: absolute; top: .42em; left: 0; width: 8px; height: 8px; border-radius: 50%; content: ""; }
+.lp-match .is-found::before { background: var(--green); }
+.lp-match .is-missing::before { border: 1.5px solid var(--interview); }
+.lp-match strong { font-weight: 600; }
+.lp-match q { display: block; margin-top: .15rem; color: var(--muted); }
+
+.lp-source > p { margin: 0 0 1.25rem; color: var(--muted); font-size: 1rem; line-height: 1.75; }
+.lp-source mark { padding: .1em .3em; border-radius: 5px; background: rgba(95, 211, 160, .16); color: #b9f2d8; }
+
+/* ---------- Closing section ---------- */
+.lp-end { margin-bottom: 2rem; padding: clamp(3rem, 8vw, 6rem) 1.25rem; border: 1px solid var(--line); border-radius: 24px; background: radial-gradient(560px 300px at 50% 0, rgba(95, 211, 160, .16), transparent 75%), rgba(255, 255, 255, .02); text-align: center; }
+.lp-end h2 { max-width: 18ch; margin: 0 auto 1.8rem; font-size: clamp(1.9rem, 4.6vw, 3.25rem); font-weight: 600; line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 767.98px) {
+    .public .main { padding-bottom: 2rem; }
+    .lp-ribbon { --quiet: .23; --oval: 110% 56% at 50% 36%; height: 860px; }
+    .lp-threads { display: none; }
+    .lp-hero { padding-top: 2.25rem; padding-bottom: 2.5rem; }
+    .lp-shot { padding: 5px; border-radius: 13px; }
+    .lp-shot img { border-radius: 9px; }
+    .lp-feature { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+    .lp-flip .lp-copy { order: 0; }
+    .lp-board { gap: .4rem; }
+    .lp-column { padding: .45rem; }
+    .lp-card { padding: .5rem; font-size: .72rem; }
+}
+
+/* People who ask their device for less motion get a still headline and a still ribbon. */
+@media (prefers-reduced-motion: reduce) {
+    .lp-shine, .lp-band { animation: none; }
+}

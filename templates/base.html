@@ -1,15 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}Folio{% endblock %}</title>
+    <meta name="description" content="{% block description %}Folio keeps your job applications in one place.{% endblock %}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
     {% load static assets ui %}
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="{% asset 'css/app.css' %}" rel="stylesheet">
+    {% if user.is_authenticated %}<script src="{% asset 'applications/theme.js' %}"></script>{% else %}<link href="{% asset 'css/landing.css' %}" rel="stylesheet">{% endif %}
 </head>
 {% with page=request.resolver_match.url_name %}
-<body class="{% if user.is_authenticated %}has-sidebar{% endif %}" data-today="{{ today_iso }}">
+<body class="{% if user.is_authenticated %}has-sidebar{% else %}public{% endif %}" data-today="{{ today_iso }}">
     {% if user.is_authenticated %}
         <aside class="sidebar">
             <a class="brand" href="{% url 'home' %}" aria-label="Folio home">
@@ -23,6 +26,7 @@
             <div class="sidebar-account">
                 <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
                 <span class="account-name">{{ user.username }}</span>
+                <button class="icon-button" type="button" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"><span class="theme-sun">{% icon 'sun' %}</span><span class="theme-moon">{% icon 'moon' %}</span></button>
                 <form method="post" action="{% url 'logout' %}">
                     {% csrf_token %}
                     <button class="icon-button signout-button" type="submit" aria-label="Log out" title="Log out">{% icon 'logout' %}</button>
@@ -36,6 +40,7 @@
             </a>
             <div class="mobile-account">
                 <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
+                <button class="icon-button" type="button" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"><span class="theme-sun">{% icon 'sun' %}</span><span class="theme-moon">{% icon 'moon' %}</span></button>
                 <form method="post" action="{% url 'logout' %}">
                     {% csrf_token %}
                     <button class="icon-button signout-button" type="submit" aria-label="Log out">{% icon 'logout' %}</button>
@@ -54,7 +59,7 @@
             </a>
             <nav class="public-nav" aria-label="Account">
                 <a href="{% url 'login' %}">Log in</a>
-                <a class="btn btn-brand btn-sm" href="{% url 'signup' %}">Sign up</a>
+                <a class="btn btn-glass btn-sm" href="{% url 'signup' %}">Sign up</a>
             </nav>
         </header>
     {% endif %}

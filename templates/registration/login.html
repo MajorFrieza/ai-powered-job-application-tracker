@@ -1,24 +1,15 @@
 {% extends "base.html" %}
+{% load assets %}
 
 {% block title %}Log in · Folio{% endblock %}
 
 {% block content %}
-<section class="auth-split">
-    {% include "registration/_auth_visual.html" %}
+<section class="auth-page">
     <div class="auth-card">
         <h1>Log in</h1>
-        {% if form.non_field_errors %}
-            <div class="alert alert-danger py-2" role="alert">{{ form.non_field_errors }}</div>
-        {% endif %}
         <form method="post">
             {% csrf_token %}
-            {% for field in form %}
-                <div class="mb-3">
-                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                    {{ field }}
-                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-                </div>
-            {% endfor %}
+            {% include "registration/_fields.html" %}
             <button class="btn btn-brand w-100" type="submit">Log in</button>
         </form>
         <p class="auth-switch"><a href="{% url 'signup' %}">Create an account</a></p>
@@ -30,4 +21,5 @@
         {% endif %}
     </div>
 </section>
+<script src="{% asset 'applications/password-view.js' %}" defer></script>
 {% endblock %}

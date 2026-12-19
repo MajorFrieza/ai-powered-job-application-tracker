@@ -37,7 +37,7 @@
                             {% if application.deadline_date %}
                                 {{ application.deadline_date|short_date }}<span class="deadline-label"{% if not application.deadline_expired %} hidden{% endif %}>Deadline passed</span>
                             {% else %}
-                                <span class="muted">—</span>
+                                <span class="muted">No deadline</span>
                             {% endif %}
                         </td>
                         <td>
