@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#1c4a37"/>
+  <!-- Same three bars as .brand-mark in app.css -->
+  <g fill="#fff" transform="translate(16 16) skewX(-14) scale(1.05) translate(-8 -10)">
+    <rect x="0" y="8" width="4" height="12" rx="2"/>
+    <rect x="6" y="0" width="4" height="20" rx="2"/>
+    <rect x="12" y="5" width="4" height="15" rx="2"/>
+  </g>
+</svg>
