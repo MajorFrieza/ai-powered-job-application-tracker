@@ -4,7 +4,7 @@
 
 **Live demo:** <https://ai-powered-job-application-tracker-ggdf.onrender.com>. Click "Try the demo" to explore with fictional sample data, no sign-up needed. It runs on a free tier, so the first visit can take up to a minute while the server starts.
 
-![A 30-second tour: the home page, the demo overview, dragging a card on the board, filling in a new application from pasted job text, an AI CV match, and switching to light mode](docs/demo.gif)
+![A short tour: the home page, the demo overview, dragging a card on the board, filling in a new application from pasted job text, an AI CV match, and switching to light mode](docs/demo.webp)
 
 A portfolio project for organizing a job search: track applications on a board, fill them in from a job link, and let AI check each job against your CV.
 
