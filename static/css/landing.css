@@ -74,9 +74,10 @@
     animation: lp-shine 9s linear infinite;
 }
 @keyframes lp-shine { to { background-position: -200% 0; } }
-.lp-hero-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem; margin-top: 1.2rem; color: var(--muted); font-size: .92rem; }
-.lp-hero-links a, .lp-hero-links button { padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 4px; }
-.lp-hero-links a:hover, .lp-hero-links button:hover { color: var(--green); }
+.lp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.lp-actions .btn { min-width: 12.5rem; }
+.lp-ghost { border: 1px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .04); color: var(--ink); }
+.lp-ghost:hover, .lp-ghost:focus-visible { border-color: rgba(255, 255, 255, .6); background: rgba(255, 255, 255, .1); color: var(--ink); }
 
 /* ---------- Screenshot ---------- */
 .lp-shot { margin: 0 0 clamp(4rem, 10vw, 8rem); padding: 8px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255, 255, 255, .04); box-shadow: 0 40px 90px -30px #000; }
@@ -87,7 +88,6 @@
 .lp-flip .lp-copy { order: 2; }
 .lp-copy h2 { margin: 0 0 1.1rem; font-size: clamp(1.75rem, 3.6vw, 2.75rem); font-weight: 600; line-height: 1.08; letter-spacing: -.03em; text-wrap: balance; }
 .lp-copy p { max-width: 28rem; margin: 0; color: var(--muted); line-height: 1.65; }
-.lp-copy .lp-aside { margin-top: 1rem; color: var(--faint); font-size: .92rem; }
 
 /* A faint panel with a light edge that fades out towards the middle. The edge is a gradient
    drawn in the 1px padding of ::before, with the inside masked away. */

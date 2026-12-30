@@ -78,14 +78,13 @@
     {% include "_hero_ribbon.html" %}
     <section class="lp-hero">
         <h1>Your job search,<br><span class="lp-shine">finally organized.</span></h1>
-        <p>Keep every application on one board, fill in new ones from a job link, and see how your CV fits each job.</p>
-        <a class="btn btn-brand btn-lg" href="{% url 'signup' %}">Create an account</a>
-        <div class="lp-hero-links">
-            <span>Already signed up? <a href="{% url 'login' %}">Log in</a></span>
+        <p>Track every application in one place.</p>
+        <div class="lp-actions">
+            <a class="btn btn-brand btn-lg" href="{% url 'signup' %}">Create an account</a>
             {% if demo_mode %}
                 <form method="post" action="{% url 'demo-login' %}">
                     {% csrf_token %}
-                    <button type="submit">Try the demo</button>
+                    <button class="btn btn-lg lp-ghost" type="submit">Try the demo</button>
                 </form>
             {% endif %}
         </div>
@@ -99,8 +98,7 @@
     <section class="lp-feature">
         <div class="lp-copy">
             <h2>Paste a link, skip the typing</h2>
-            <p>Give Folio the link to a job posting and it fills in the application for you: company, role, location, deadline and description. Look it over, then save.</p>
-            <p class="lp-aside">Some job sites block this. When that happens, paste the job text instead.</p>
+            <p>Paste a job link and Folio fills in the details for you.</p>
         </div>
         <div class="lp-glass" aria-hidden="true">
             <div class="lp-link-row"><span class="lp-input">brightwater.example/jobs/data-analyst</span><span class="lp-chip">Autofill</span></div>
@@ -116,8 +114,7 @@
     <section class="lp-feature lp-flip">
         <div class="lp-copy">
             <h2>See where every application stands</h2>
-            <p>Drag a card from Applied to Interview when you hear back. If a deadline passes, the card turns red so you notice it.</p>
-            <p class="lp-aside">On a phone, use the card's menu to move it.</p>
+            <p>Drag cards between columns. Missed deadlines turn red.</p>
         </div>
         <div class="lp-glass lp-board" aria-hidden="true">
             <div class="lp-column">
@@ -139,8 +136,7 @@
     <section class="lp-feature">
         <div class="lp-copy">
             <h2>Check your CV against the job</h2>
-            <p>Add your CV once. For any job you save, Gemini lists what your CV already shows and what it's missing.</p>
-            <p class="lp-aside">Every match comes with a line from your own CV. If there's no line to back it up, Folio leaves it out.</p>
+            <p>See what your CV already shows for a job and what it's missing.</p>
         </div>
         <div class="lp-glass lp-match" aria-hidden="true">
             <h3>Shown in your CV</h3>
@@ -156,8 +152,7 @@
     <section class="lp-feature lp-flip">
         <div class="lp-copy">
             <h2>No made-up job details</h2>
-            <p>When AI picks the details out of a job page, Folio looks for them in the page text before filling them in.</p>
-            <p class="lp-aside">If it can't find one, that field stays empty and you can fill it in yourself.</p>
+            <p>Folio only fills in details it can find on the job page.</p>
         </div>
         <div class="lp-glass lp-source" aria-hidden="true">
             <h3>From the job page</h3>
